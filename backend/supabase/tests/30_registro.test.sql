@@ -64,11 +64,11 @@ insert into auth.users (id) values
 insert into communities (id, name) values
   ('c0000000-0000-0000-0000-000000000004', 'Rugby C-01'),
   ('c0000000-0000-0000-0000-000000000005', 'Liga destino C-01');
-insert into profiles (id, community_id, full_name, birth_date) values
-  ('00000000-0000-0000-0000-000000000018', 'c0000000-0000-0000-0000-000000000004', 'Atacante C01', date '1990-01-01'),
-  ('00000000-0000-0000-0000-000000000019', 'c0000000-0000-0000-0000-000000000004', 'Director C01', date '1980-01-01'),
-  ('00000000-0000-0000-0000-000000000020', 'c0000000-0000-0000-0000-000000000004', 'Miembro C01', date '1992-01-01'),
-  ('00000000-0000-0000-0000-000000000022', 'c0000000-0000-0000-0000-000000000005', 'Victima C01', date '1991-01-01');
+insert into profiles (id, community_id, first_name, last_name, birth_date) values
+  ('00000000-0000-0000-0000-000000000018', 'c0000000-0000-0000-0000-000000000004', 'Atacante', 'C01', date '1990-01-01'),
+  ('00000000-0000-0000-0000-000000000019', 'c0000000-0000-0000-0000-000000000004', 'Director', 'C01', date '1980-01-01'),
+  ('00000000-0000-0000-0000-000000000020', 'c0000000-0000-0000-0000-000000000004', 'Miembro', 'C01', date '1992-01-01'),
+  ('00000000-0000-0000-0000-000000000022', 'c0000000-0000-0000-0000-000000000005', 'Victima', 'C01', date '1991-01-01');
 insert into admin_roles (profile_id, community_id, role) values
   ('00000000-0000-0000-0000-000000000019', 'c0000000-0000-0000-0000-000000000004', 'director');
 
@@ -116,10 +116,10 @@ select tests.ok((select count(*) from privacy_consents where kind = 'finalidad_s
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000021', 'google');
 select tests.ok((select count(*) from privacy_consents) = 4, 'C01-P7 (CP-162) El usuario lee sus 4 filas');
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000018', 'email');
-update profiles set full_name = 'Atacante renombrado' where id = '00000000-0000-0000-0000-000000000018';
+update profiles set first_name = 'Atacante renombrado' where id = '00000000-0000-0000-0000-000000000018';
 reset role;
-select tests.ok((select full_name from profiles where id = '00000000-0000-0000-0000-000000000018') = 'Atacante renombrado',
-                'C01-P8 (CP-161) El usuario sí cambia su full_name');
+select tests.ok((select first_name from profiles where id = '00000000-0000-0000-0000-000000000018') = 'Atacante renombrado',
+                'C01-P8 (CP-161) El usuario sí cambia su nombre (first_name desde C-03)');
 
 -- ── CP-162 · Casos de abuso de privacy_consents (deben negar) ───────────────────
 set role anon;
