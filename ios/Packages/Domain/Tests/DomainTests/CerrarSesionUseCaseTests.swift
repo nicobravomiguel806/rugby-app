@@ -57,4 +57,32 @@ final class CerrarSesionUseCaseTests: XCTestCase {
         let vigente = try await ConsultarAvisoAceptadoUseCase(repositorio: consentimientos).ejecutar()
         XCTAssertTrue(vigente, "el aviso no cambia")
     }
+
+    // C-03 · CP-177e (P-2): cerrar sesión borra la marca de perfil confirmado justo después de la sesión local, aunque
+    // no haya red.
+    func test_CP177e_cerrarSesionBorraLaMarcaDePerfilConfirmadoAunqueNoHayaRed() async throws {
+        let bitacora = Bitacora()
+        let repositorio = RepositorioFalso(bitacora: bitacora, guardada: sesion)
+        let marca = MarcaDePerfilFalsa(usuarioId: "u-1", bitacora: bitacora)
+        repositorio.errorAlRevocar = .sinConexion
+
+        try await CerrarSesionUseCase(repositorio: repositorio, marca: marca).ejecutar()
+
+        XCTAssertEqual(bitacora.llamadas, ["borrarSesionLocal", "borrarMarca", "revocarSesionEnServidor"])
+        let existe = await marca.existe(usuarioId: "u-1")
+        XCTAssertFalse(existe)
+    }
+
+    func test_CP177e_siBorrarLaSesionLocalFallaLaMarcaNoSeBorra() async {
+        let bitacora = Bitacora()
+        let repositorio = RepositorioFalso(bitacora: bitacora, guardada: sesion)
+        let marca = MarcaDePerfilFalsa(usuarioId: "u-1", bitacora: bitacora)
+        repositorio.errorAlBorrar = .desconocido
+
+        do {
+            try await CerrarSesionUseCase(repositorio: repositorio, marca: marca).ejecutar()
+            XCTFail("Se esperaba el error de borrarSesionLocal")
+        } catch {}
+        XCTAssertEqual(bitacora.llamadas, ["borrarSesionLocal"])
+    }
 }
