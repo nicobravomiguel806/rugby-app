@@ -35,11 +35,9 @@ public struct ValidadorDeRegistro: Sendable {
         recortar(correo).lowercased()
     }
 
+    /// C-03 · El recorte vive en `TextoDeUsuario`, compartido con `ValidadorDePerfil`; el comportamiento no cambia.
     static func recortar(_ texto: String) -> String {
-        let escalares = texto.unicodeScalars
-        guard let inicio = escalares.firstIndex(where: { !$0.properties.isWhitespace }),
-              let fin = escalares.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
-        return String(escalares[inicio...fin])
+        TextoDeUsuario.recortar(texto)
     }
 
     /// Formato `algo@dominio.tld`: una sola `@`, sin espacios, parte local no vacía y un dominio con al menos
