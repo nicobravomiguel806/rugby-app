@@ -19,10 +19,11 @@ let package = Package(
             .product(name: "Auth", package: "supabase-swift"),
             .product(name: "PostgREST", package: "supabase-swift")
         ]),
+        // C-03 · Fotos de prueba del procesador (CP-172c-f). `.copy` para que lleguen byte a byte, con sus metadatos.
         .testTarget(name: "DataTests", dependencies: [
             "Data", "Domain",
             .product(name: "Auth", package: "supabase-swift"),
             .product(name: "PostgREST", package: "supabase-swift")
-        ])
+        ], resources: [.copy("Recursos")])
     ]
 )
