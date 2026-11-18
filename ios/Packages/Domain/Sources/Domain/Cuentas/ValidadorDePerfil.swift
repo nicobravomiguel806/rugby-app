@@ -20,7 +20,7 @@ public struct ValidadorDePerfil: Sendable {
         if let foto = datos.foto {
             if foto.bytes.count > Self.tamanoMaximoDeFoto { errores.append(.fotoDemasiadoGrande) }
             if foto.formato == nil { errores.append(.formatoNoAdmitido) }
-        } else if datos.tipos.contains(where: { !$0.esFan }) {
+        } else if Self.fotoEsObligatoria(tipos: datos.tipos) {
             errores.append(.fotoObligatoria)
         }
         return errores
@@ -33,6 +33,11 @@ public struct ValidadorDePerfil: Sendable {
             apellidos: TextoDeUsuario.recortar(datos.apellidos),
             tipos: datos.tipos
         )
+    }
+
+    /// CA-5: la foto es obligatoria si hay algún tipo distinto de Fan. La pantalla de datos lo usa para «Obligatoria».
+    public static func fotoEsObligatoria(tipos: Set<TipoDePerfil>) -> Bool {
+        tipos.contains { !$0.esFan }
     }
 
     static func longitudValida(_ texto: String) -> Bool {
