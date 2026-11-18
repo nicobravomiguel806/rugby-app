@@ -142,7 +142,7 @@ final class RepositorioDePerfilSupabaseTests: XCTestCase {
         servidor.responder = { pedido in
             switch (pedido.httpMethod, pedido.url?.path) {
             case ("POST", "/storage/v1/object/list/avatars"):
-                return (200, Data(#"[{"name":"vieja-1.jpg"},{"name":"vieja-2.jpg"},{"name":".emptyFolderPlaceholder"}]"#.utf8))
+                return (200, Data(#"[{"name":"vieja-1.jpg","id":"3f0e0000-0000-4000-8000-000000000001","updated_at":"2026-11-18T00:00:00Z","created_at":"2026-11-18T00:00:00Z","last_accessed_at":"2026-11-18T00:00:00Z","metadata":{"size":1024,"mimetype":"image/jpeg"}},{"name":"vieja-2.jpg","id":"3f0e0000-0000-4000-8000-000000000002","updated_at":"2026-11-18T00:00:00Z","created_at":"2026-11-18T00:00:00Z","last_accessed_at":"2026-11-18T00:00:00Z","metadata":{"size":1024,"mimetype":"image/jpeg"}},{"name":".emptyFolderPlaceholder","id":"3f0e0000-0000-4000-8000-000000000003","updated_at":"2026-11-18T00:00:00Z","created_at":"2026-11-18T00:00:00Z","last_accessed_at":"2026-11-18T00:00:00Z","metadata":{"size":1024,"mimetype":"image/jpeg"}}]"#.utf8))
             case ("DELETE", "/storage/v1/object/avatars"):
                 return (200, Data(#"[{"name":"vieja-1.jpg"},{"name":"vieja-2.jpg"}]"#.utf8))
             default:
