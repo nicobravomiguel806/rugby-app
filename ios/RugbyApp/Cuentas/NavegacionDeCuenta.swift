@@ -8,9 +8,12 @@ import Presentation
 /// C-01 · Navegación de la cuenta (§3.6 del contrato). Vive en App porque solo decide qué pantalla sigue; las reglas
 /// están en los casos de uso. Espejo en Android: la navegación de MainActivity.
 /// C-02 · Iniciar sesión, Recuperar contraseña, Nueva contraseña, Enlace inválido y el arranque serializado.
+/// C-03 · El perfil (§3.8): ¿Cómo participas?, Crea tu perfil, Mi perfil y «Necesitas conexión» (P-2), con el candado de
+/// CA-7 después de aceptar el aviso, al arrancar y después de iniciar sesión. «Próximamente» ya no existe.
 enum PasoDeCuenta: Hashable {
-    case registro, verifica, aviso, activada, proximamente
+    case registro, verifica, aviso, activada
     case iniciarSesion, recuperar, nuevaContrasena, enlaceInvalido
+    case tiposDePerfil, datosDePerfil, miPerfil, perfilSinConexion
 }
 
 @MainActor
@@ -26,6 +29,10 @@ final class NavegacionDeCuenta {
     private(set) var nuevaContrasena: NuevaContrasenaViewModel
     private(set) var enlaceInvalido: EnlaceInvalidoViewModel
     private(set) var sesionActivada: Sesion?
+    /// C-03 · Los pasos del perfil. Viven mientras se crea: «Atrás» desde los datos vuelve a los tipos sin perder nada.
+    private(set) var tiposDePerfil: TiposDePerfilViewModel?
+    private(set) var crearPerfil: CrearPerfilViewModel?
+    private(set) var miPerfil: MiPerfilViewModel?
     /// H-6 · Si en esta ejecución ya llegó un enlace del correo (solo en memoria).
     private(set) var llegoUnEnlace = false
     /// C-02 · Ronda 2+3: cuántos canjes de enlaces del correo se iniciaron en esta ejecución (uno por enlace).
@@ -52,8 +59,12 @@ final class NavegacionDeCuenta {
     var aviso: AvisoDePrivacidadViewModel { contenedor.avisoViewModel }
     var acceso: AccesoViewModel { contenedor.accesoViewModel }
     var urlDelAviso: URL? { contenedor.urlDelAviso }
-    /// Sin gesto para descartar la hoja: en el aviso (CA-9) y en Nueva contraseña (salir = «Cancelar», P-7).
-    var sinGestoParaCerrar: Bool { ruta.last == .aviso || ruta.last == .nuevaContrasena }
+    /// Sin gesto para descartar la hoja: en el aviso (CA-9), en Nueva contraseña (salir = «Cancelar», P-7) y en los pasos
+    /// del perfil (C-03, CA-7: sin perfil no se entra; la única salida es «Cerrar sesión»).
+    var sinGestoParaCerrar: Bool {
+        guard let ultimo = ruta.last else { return false }
+        return [.aviso, .nuevaContrasena, .tiposDePerfil, .datosDePerfil, .miPerfil, .perfilSinConexion].contains(ultimo)
+    }
 
     /// C-02 · Lo primero del arranque, una sola vez. Los enlaces que lleguen esperan a que termine (§3.6).
     private func prepararArranque() async {
@@ -93,8 +104,12 @@ final class NavegacionDeCuenta {
         let pedir = await contenedor.hayQuePedirElAvisoAlArrancar.ejecutar(llegoUnEnlace: { [weak self] in
             await self?.llegoUnEnlace ?? true
         })
-        guard pedir, !llegoUnEnlace else { return }
-        mostrarAviso()
+        guard !llegoUnEnlace else { return }
+        if pedir {
+            mostrarAviso()
+        } else {
+            await comprobarPerfil() // C-03 · CA-7: con sesión y aviso, sin perfil no se entra (§3.8)
+        }
     }
 
     /// H-6 · Se llama en cuanto llega el enlace, antes de procesarlo, para que el arranque no pida el aviso.
@@ -158,8 +173,8 @@ final class NavegacionDeCuenta {
     func cambioEnAviso(_ estado: EstadoDelAviso) async {
         switch estado {
         case .aceptado:
-            sesionActivada = await contenedor.obtenerSesionActual.ejecutar()
-            ruta = [.activada]
+            // C-03 · CA-7: el perfil se crea justo después de aceptar el aviso (§3.8). Si ya existe, a Inicio.
+            if await comprobarPerfil() == .listo { cerrarHoja() }
         case .rechazado:
             // CA-9: sesión cerrada y nada guardado. Se olvida también lo marcado en memoria y se vuelve a Bienvenida.
             reiniciarCuenta()
@@ -277,10 +292,83 @@ final class NavegacionDeCuenta {
         } else if desdeRegistro {
             sesionActivada = sesion
             ruta = [.activada]
-        } else if cerrarHoja {
-            mostrarCuenta = false
-            ruta = []
+        } else if await comprobarPerfil(sesion) == .listo, cerrarHoja {
+            // C-03 · CA-7: la misma consulta del perfil después de iniciar sesión (§3.8).
+            self.cerrarHoja()
         }
+    }
+
+    // MARK: - C-03 · Perfil (§3.8)
+
+    /// Candado de CA-7 (P-2). Sin sesión no hace nada (`nil`). Sin perfil abre «¿Cómo participas?»; sin red y sin la
+    /// marca, «Necesitas conexión». Con `.listo` no navega: decide quien llama.
+    @discardableResult
+    func comprobarPerfil(_ conocida: Sesion? = nil) async -> EstadoDelPerfil? {
+        let sesion: Sesion?
+        if let conocida { sesion = conocida } else { sesion = await contenedor.obtenerSesionActual.ejecutar() }
+        guard let sesion else { return nil }
+        let estado = await contenedor.hayQueCrearElPerfil.ejecutar(usuarioId: sesion.usuarioId)
+        switch estado {
+        case .listo:
+            break
+        case .hayQueCrearlo:
+            let precarga = contenedor.precargarPerfil(sesion)
+            tiposDePerfil = contenedor.tiposDePerfilViewModel(precarga: precarga)
+            crearPerfil = contenedor.crearPerfilViewModel(precarga: precarga)
+            ruta = [.tiposDePerfil]
+            mostrarCuenta = true
+        case .sinConexion:
+            ruta = [.perfilSinConexion]
+            mostrarCuenta = true
+        }
+        return estado
+    }
+
+    /// «Crear mi perfil» en Cuenta activada (C-01) sigue el mismo camino que después del aviso.
+    func crearMiPerfil() async {
+        if await comprobarPerfil() == .listo { cerrarHoja() }
+    }
+
+    /// «Continuar» en «¿Cómo participas?»: los tipos pasan al formulario, que conserva lo ya llenado.
+    func continuarConLosDatos() {
+        guard let tipos = tiposDePerfil?.tipos else { return }
+        crearPerfil?.tipos = tipos
+        if ruta.last != .datosDePerfil { ruta.append(.datosDePerfil) }
+    }
+
+    /// Creado o ya existente (CA-9): «Mi perfil».
+    func cambioEnCrearPerfil(_ estado: EstadoDeCrearPerfil?) {
+        guard case let .guardado(perfil) = estado, ruta.last == .datosDePerfil else { return }
+        miPerfil = contenedor.miPerfilViewModel(perfil: perfil)
+        ruta = [.miPerfil]
+    }
+
+    /// «Continuar» en Mi perfil → Inicio provisional.
+    func terminarPerfil() {
+        cerrarHoja()
+    }
+
+    /// «Reintentar» en «Necesitas conexión» (P-2): vuelve a preguntar al servidor.
+    func reintentarPerfil() async {
+        if await comprobarPerfil() == .listo { cerrarHoja() }
+    }
+
+    /// La única salida de los pasos del perfil (§3.8): cierra la sesión y vuelve a Bienvenida, sin nada en memoria.
+    func cerrarSesionDesdeElPerfil() async {
+        await acceso.cerrarSesion()
+        reiniciarCuenta()
+    }
+
+    private func cerrarHoja() {
+        mostrarCuenta = false
+        ruta = []
+        olvidarPerfil()
+    }
+
+    private func olvidarPerfil() {
+        tiposDePerfil = nil
+        crearPerfil = nil
+        miPerfil = nil
     }
 
     /// Se crean de nuevo los VM de la cuenta: lo escrito o marcado en memoria se olvida (CA-3).
@@ -290,6 +378,7 @@ final class NavegacionDeCuenta {
         recuperar = contenedor.recuperarContrasenaViewModel(correo: "")
         nuevaContrasena = contenedor.nuevaContrasenaViewModel()
         aviso.reiniciar()
+        olvidarPerfil()
         empiezaEnAcceso = false
         ruta = []
     }
