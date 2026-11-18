@@ -489,7 +489,8 @@ select tests.ok((select not p.prosecdef and p.provolatile = 'i' and 'search_path
                 'C03-S3 uuid_o_nulo es immutable, no definer y fija search_path');
 select tests.ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                             where ((n.nspname = 'public' and p.proname = 'crear_perfil')
-                                   or (n.nspname = 'privado' and p.proname in ('validar_perfil', 'uuid_o_nulo', 'es_medico')))
+                                   or (n.nspname = 'privado' and p.proname in ('validar_perfil', 'uuid_o_nulo', 'es_medico',
+                                       'rol_de_afiliacion_inmutable', 'liga_del_equipo_inmutable', 'cupo_de_avatars_disponible', 'foto_borrable')))
                               and p.prosrc ~* '\mexecute\M|format\s*\('),
                 'C03-S4 Ninguna función nueva o recreada arma SQL dinámico (execute / format)');
 select tests.ok((select p.prosrc !~* 'profile_types' and p.prosrc ~* 'team_memberships'
