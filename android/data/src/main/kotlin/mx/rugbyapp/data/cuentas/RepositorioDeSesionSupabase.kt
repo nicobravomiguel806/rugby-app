@@ -130,12 +130,23 @@ class RepositorioDeSesionSupabase(private val cliente: ClienteSupabase) : Reposi
     }
 
     internal companion object {
-        /** C-01 · `nombre` sale de `user_metadata`: `full_name` (registro con correo, P-4) o `name` (Google). Solo para mostrar. */
+        /**
+         * C-01 · `nombre` sale de `user_metadata`: `full_name` (registro con correo, P-4) o `name` (Google). Solo para mostrar.
+         * C-03 · Para la precarga del perfil (P-5), nunca para permisos: `given_name` y `family_name` (Google) y la foto
+         * (`avatar_url` o `picture`).
+         */
         fun sesionDe(usuario: UserInfo): Sesion {
-            val nombre = sequenceOf("full_name", "name")
+            fun texto(vararg claves: String) = claves.asSequence()
                 .mapNotNull { (usuario.userMetadata?.get(it) as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim() }
                 .firstOrNull { it.isNotEmpty() }
-            return Sesion(usuarioId = usuario.id, correo = usuario.email, nombre = nombre)
+            return Sesion(
+                usuarioId = usuario.id,
+                correo = usuario.email,
+                nombre = texto("full_name", "name"),
+                nombreDePila = texto("given_name"),
+                apellidos = texto("family_name"),
+                urlDeFoto = texto("avatar_url", "picture"),
+            )
         }
 
         fun traducir(e: Throwable): ErrorDeAutenticacion = when {
