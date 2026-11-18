@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.delay
 import mx.rugbyapp.app.di.ModuloDeCasosDeUso
+import mx.rugbyapp.data.cuentas.AlmacenDeMarcaDePerfil
 import mx.rugbyapp.data.cuentas.AlmacenDeSesionCifrado
 import mx.rugbyapp.data.cuentas.ConfiguracionDeSupabase
 import mx.rugbyapp.data.cuentas.RepositorioDeSesionSupabase
@@ -172,7 +173,8 @@ class AlmacenDeSesionCifradoTest {
         val repositorio = RepositorioDeSesionSupabase(ConfiguracionDeSupabase("https://127.0.0.1:1", "anon-de-prueba"), almacen())
         assertEquals("precondición", sesion.user?.id, repositorio.sesionActual()?.usuarioId)
 
-        ModuloDeCasosDeUso.cerrarSesion(repositorio).ejecutar()
+        // C-03 · La app compone el cierre con la marca de perfil confirmado (P-2).
+        ModuloDeCasosDeUso.cerrarSesion(repositorio, AlmacenDeMarcaDePerfil(contexto)).ejecutar()
 
         assertNull(repositorio.sesionActual())
         assertNull(almacen().loadSession())
