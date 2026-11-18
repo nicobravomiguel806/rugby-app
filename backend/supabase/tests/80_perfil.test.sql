@@ -387,6 +387,71 @@ select tests.ok(tests.filas($$update teams set community_id = 'c0000000-0000-000
 reset role;
 rollback to savepoint h6;
 
+-- ── C03-15 · H-7 (§6 ronda 2): una resolución solo cambia status y resolved_by (AT-23) ──
+-- La persona, el equipo y el rol de una afiliación no cambian desde la app, en ningún estado. 12 es un menor de la liga
+-- c1 que no está en Lobos (con un registro médico de otro médico); 13 es una doctora que pide entrar a Lobos; 93 es un
+-- manager aprobado de Lobos. Se revierte al final.
+savepoint h7;
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000012'), ('00000000-0000-0000-0000-000000000013'),
+                                   ('00000000-0000-0000-0000-000000000093');
+insert into profiles (id, community_id, first_name, last_name, birth_date) values
+  ('00000000-0000-0000-0000-000000000012', 'c0000000-0000-0000-0000-000000000001', 'Menor', 'Ajeno', current_date - interval '12 years'),
+  ('00000000-0000-0000-0000-000000000013', 'c0000000-0000-0000-0000-000000000001', 'Doctora', 'Real', date '1980-01-01'),
+  ('00000000-0000-0000-0000-000000000093', 'c0000000-0000-0000-0000-000000000001', 'Manager', 'Lobos', date '1985-01-01');
+insert into profile_types values ('00000000-0000-0000-0000-000000000012', 'fan'), ('00000000-0000-0000-0000-000000000013', 'fan'),
+                                 ('00000000-0000-0000-0000-000000000093', 'fan');
+insert into team_memberships (team_id, profile_id, role, status) values
+  ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000093', 'manager', 'aprobada');
+insert into medical_records (player_id, medic_id, fitness_status, injury) values
+  ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 'no_apto', 'Conmoción');
+set role authenticated;
+-- V7: el entrenador 04 reasigna la afiliación de jugador de 06 al menor ajeno 12.
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.lanza_con($$update team_memberships set profile_id = '00000000-0000-0000-0000-000000000012', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000006' and role = 'jugador'$$,
+                       'no cambia de equipo, persona ni rol', 'C03-15a (H-7, V7, AT-23) El staff no reasigna una afiliación aprobada a un menor ajeno');
+select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000012') = 0,
+                'C03-15a (H-7, V7, AT-01) Por eso el entrenador 04 sigue sin ver al menor ajeno 12');
+select tests.como('00000000-0000-0000-0000-000000000005');
+select tests.ok((select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000012') = 0,
+                'C03-15a (H-7, V7, RNF-04) Ni el médico 05 de Lobos lee el registro médico del menor ajeno 12');
+-- V8 (el cambiazo): la doctora 13 pide medico; el manager 93 pone a 04 como titular; el Director 02 aprueba la fila.
+select tests.como('00000000-0000-0000-0000-000000000013');
+select tests.ok(tests.filas($$insert into team_memberships (team_id, profile_id, role, status) values ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000013', 'medico', 'pendiente')$$) = 1,
+                'C03-15b (preparación) La doctora 13 pide la membresía medico de Lobos');
+select tests.como('00000000-0000-0000-0000-000000000093');
+select tests.lanza_con($$update team_memberships set profile_id = '00000000-0000-0000-0000-000000000004', resolved_by = '00000000-0000-0000-0000-000000000093' where profile_id = '00000000-0000-0000-0000-000000000013' and role = 'medico'$$,
+                       'no cambia de equipo, persona ni rol', 'C03-15b (H-7, V8) El manager 93 no cambia el titular de una solicitud pendiente');
+select tests.como('00000000-0000-0000-0000-000000000002');
+select tests.ok(tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000002' where team_id = 'a0000000-0000-0000-0000-000000000001' and role = 'medico' and status = 'pendiente'$$) = 1,
+                'C03-15c (H-7, control positivo) El Director aprueba la solicitud pendiente de médico: solo cambia status y resolved_by');
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.ok((select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000007') = 0,
+                'C03-15b (H-7, V8) Tras esa aprobación, el entrenador 04 no lee el registro médico del menor 07');
+select tests.como('00000000-0000-0000-0000-000000000013');
+select tests.ok((select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000007') >= 1,
+                'C03-15c (H-7, control positivo) La aprobada es la doctora 13: ella sí lee el registro de su jugador 07');
+-- V9: el admin de la liga (02) lleva la membresía medico aprobada de 05 a otro equipo de su liga o a otra persona.
+select tests.como('00000000-0000-0000-0000-000000000002');
+select tests.lanza_con($$update team_memberships set team_id = 'a0000000-0000-0000-0000-000000000002', resolved_by = '00000000-0000-0000-0000-000000000002' where profile_id = '00000000-0000-0000-0000-000000000005' and role = 'medico'$$,
+                       'no cambia de equipo, persona ni rol', 'C03-15d (H-7, V9) El admin de la liga no lleva una membresía medico aprobada a otro equipo');
+select tests.lanza_con($$update team_memberships set profile_id = '00000000-0000-0000-0000-000000000006', resolved_by = '00000000-0000-0000-0000-000000000002' where profile_id = '00000000-0000-0000-0000-000000000005' and role = 'medico'$$,
+                       'no cambia de equipo, persona ni rol', 'C03-15d (H-7, V9) El admin de la liga no reasigna una membresía medico aprobada a otra persona');
+-- El rol tampoco cambia en una solicitud pendiente (antes solo se cubría la aprobada).
+select tests.como('00000000-0000-0000-0000-000000000009');
+select tests.ok(tests.filas($$insert into team_memberships (team_id, profile_id, role, status) values ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000009', 'jugador', 'pendiente')$$) = 1,
+                'C03-15e (preparación) El fan 09 pide entrar a Lobos como jugador');
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.lanza_con($$update team_memberships set role = 'entrenador', status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000009' and role = 'jugador'$$,
+                       'no cambia de equipo, persona ni rol', 'C03-15e (H-7) El staff no cambia el rol de una solicitud pendiente al aprobarla');
+reset role;
+-- service_role (soporte) sí corrige una afiliación (en Supabase tiene todos los privilegios; el stub local no).
+grant select, update on public.team_memberships to service_role;
+set role service_role;
+select tests.ok(tests.filas($$update team_memberships set team_id = 'a0000000-0000-0000-0000-000000000002', role = 'manager' where profile_id = '00000000-0000-0000-0000-000000000093'$$) = 1,
+                'C03-15f (H-7, control positivo) service_role sí cambia el equipo y el rol de una afiliación');
+reset role;
+rollback to savepoint h7;
+
 -- ── C03-12 · H-2 (§6 ronda 1): cupo de fotos y aviso vigente para subir (AUD-S6, AT-22) ──
 -- 94 acepta el aviso y no tiene perfil; 95 no acepta el aviso. Se revierte al final.
 savepoint h2;
