@@ -514,12 +514,23 @@ select tests.ok((select count(*) from pg_policies where schemaname = 'storage' a
                 'C03-S8 avatars tiene solo lectura, alta y baja para authenticated; nada de update ni para anon');
 select tests.ok(privado.uuid_o_nulo('../x') is null and privado.uuid_o_nulo('00000000-0000-0000-0000-000000000080') = '00000000-0000-0000-0000-000000000080',
                 'C03-S9 uuid_o_nulo no lanza con una carpeta que no es uuid');
--- H-4: la carrera entre comprobar la foto y el commit necesita dos sesiones; el runner usa una sola, así que se fija la
--- forma (el candado existe) y no el comportamiento concurrente.
-select tests.ok((select p.prosrc ~* 'from\s+storage\.objects\s+o\s+where\s+o\.bucket_id\s*=\s*''avatars''\s+and\s+o\.name\s*=\s*v_foto\s+for\s+key\s+share'
+-- H-4 y H-9 (§6 ronda 2): la carrera entre comprobar la foto y el commit necesita dos sesiones; el runner usa una sola
+-- (el resultado con dos sesiones está en C-03 §8), así que se fija la forma: validar_perfil y avatars_baja toman el mismo
+-- candado de aviso por perfil y comprueban después de tomarlo (en una función volatile, con una instantánea nueva).
+select tests.ok((select p.prosrc ~* 'pg_advisory_xact_lock\s*\(\s*hashtextextended\s*\(\s*''perfil:''\s*\|\|\s*v_id::text'
+                        and p.prosrc !~* 'for\s+key\s+share'
+                        and position('pg_advisory_xact_lock' in p.prosrc) < position('from storage.objects' in p.prosrc)
                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                 where n.nspname = 'privado' and p.proname = 'validar_perfil'),
-                'C03-S10 (H-4) validar_perfil toma un candado for key share sobre el objeto de la foto antes de comprobarlo');
+                 where n.nspname = 'privado' and p.proname = 'validar_perfil')
+                and (select p.prosecdef and p.provolatile = 'v' and 'search_path=public, pg_temp' = any(p.proconfig)
+                            and p.prosrc ~* 'pg_advisory_xact_lock\s*\(\s*hashtextextended\s*\(\s*''perfil:''\s*\|\|\s*auth\.uid\(\)::text'
+                            and position('pg_advisory_xact_lock' in p.prosrc) < position('photo_path' in p.prosrc)
+                     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                     where n.nspname = 'privado' and p.proname = 'foto_borrable')
+                and (select qual ~ 'foto_borrable\(' from pg_policies
+                     where schemaname = 'storage' and tablename = 'objects' and policyname = 'avatars_baja')
+                and not has_function_privilege('anon', 'privado.foto_borrable(text)', 'EXECUTE'),
+                'C03-S10 (H-4, H-9) validar_perfil y avatars_baja toman el mismo candado de aviso por perfil antes de comprobar la foto');
 -- H-8 (§6 ronda 2): una ráfaga concurrente evadía el cupo de 3. La concurrencia necesita varias sesiones (el runner usa
 -- una sola; el resultado de la ráfaga está en C-03 §8), así que se fija la forma: la política cuenta en una función
 -- volatile (instantánea nueva después del candado) que toma primero un candado de aviso por usuario.
