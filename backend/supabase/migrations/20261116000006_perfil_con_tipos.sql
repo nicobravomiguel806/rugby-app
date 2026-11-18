@@ -58,10 +58,11 @@ begin
   if v_foto is null and exists (select 1 from public.profile_types t where t.profile_id = v_id and t.type <> 'fan') then
     raise exception 'foto_obligatoria' using errcode = '22023';
   end if;
-  -- H-4 (seguridad, ronda 1): candado sobre el objeto de la foto hasta el commit, para que otra sesión del mismo usuario
-  -- no la borre entre esta comprobación y el commit (un borrado ya en curso se espera y luego se ve).
+  -- H-4 y H-9 (seguridad, rondas 1 y 2): candado de aviso por perfil hasta el commit, el mismo que toma `avatars_baja`
+  -- (`privado.foto_borrable`). Un borrado en curso se espera y luego se ve (cada consulta de esta función toma una
+  -- instantánea nueva); un borrado posterior espera al commit del perfil y entonces ve que la foto está en uso.
   if v_foto is not null then
-    perform 1 from storage.objects o where o.bucket_id = 'avatars' and o.name = v_foto for key share;
+    perform pg_advisory_xact_lock(hashtextextended('perfil:' || v_id::text, 0));
   end if;
   if v_foto is not null and (
        split_part(v_foto, '/', 1) <> v_id::text
@@ -243,11 +244,22 @@ create policy avatars_alta on storage.objects for insert to authenticated
               and privado.aviso_vigente(auth.uid(), privado.version_vigente_del_aviso())
               and privado.cupo_de_avatars_disponible());
 
+-- H-9 (seguridad, ronda 2): ¿se puede borrar esta foto? Toma primero el candado de aviso del perfil (el mismo que
+-- `validar_perfil`) y después mira, con una instantánea nueva (`volatile`), si el perfil la usa. Así un borrado que
+-- empieza mientras se crea el perfil espera al commit y no deja el perfil apuntando a una foto que ya no existe.
+-- `security definer` y `search_path` fijo (ADR 0003); sin SQL dinámico.
+create or replace function privado.foto_borrable(p_nombre text) returns boolean
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('perfil:' || auth.uid()::text, 0));
+  return not exists (select 1 from public.profiles p where p.id = auth.uid() and p.photo_path = p_nombre);
+end $$;
+
 -- Baja: carpeta propia y nunca la foto que usa su perfil (borra las huérfanas de un intento fallido).
 create policy avatars_baja on storage.objects for delete to authenticated
   using (bucket_id = 'avatars'
          and (storage.foldername(name))[1] = auth.uid()::text
-         and not exists (select 1 from public.profiles p where p.id = auth.uid() and p.photo_path = objects.name));
+         and privado.foto_borrable(objects.name));
 -- Sin política de update (la app sube con upsert = false y un nombre nuevo por intento) y nada para anon.
 
 -- ── 7. Permisos de las funciones nuevas o recreadas ─────────────────────────────
@@ -258,6 +270,7 @@ revoke all on function privado.es_medico() from public, anon;
 revoke all on function privado.rol_de_afiliacion_inmutable() from public, anon;
 revoke all on function privado.liga_del_equipo_inmutable() from public, anon;
 revoke all on function privado.cupo_de_avatars_disponible() from public, anon;
+revoke all on function privado.foto_borrable(text) from public, anon;
 revoke all on function public.crear_perfil(text, text, public.tipo_perfil[], text) from public, anon;
 grant execute on function privado.validar_perfil() to authenticated;
 grant execute on function privado.uuid_o_nulo(text) to authenticated;
@@ -265,4 +278,5 @@ grant execute on function privado.es_medico() to authenticated;
 grant execute on function privado.rol_de_afiliacion_inmutable() to authenticated;
 grant execute on function privado.liga_del_equipo_inmutable() to authenticated;
 grant execute on function privado.cupo_de_avatars_disponible() to authenticated;
+grant execute on function privado.foto_borrable(text) to authenticated;
 grant execute on function public.crear_perfil(text, text, public.tipo_perfil[], text) to authenticated;
