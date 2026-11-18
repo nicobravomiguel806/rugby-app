@@ -347,9 +347,11 @@ set role authenticated;
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000094', 'email');
 select public.aceptar_aviso_de_privacidad('v0-borrador', '{}');
 select tests.ok((select count(*) from generate_series(1, 20) g
-                 where tests.filas(format($f$insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-000000000094/%s.jpg')$f$, gen_random_uuid())) = 1) = 3
-                and (select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000094/%') = 3,
+                 where tests.filas(format($f$insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-000000000094/%s.jpg')$f$, gen_random_uuid())) = 1) = 3,
                 'C03-12a (AUD-S6, H-2) Sin perfil, un usuario sube como máximo 3 fotos a su carpeta (de 20 intentos, 3)');
+-- En otra sentencia: la de arriba lee con la instantánea de antes de sus propios insert.
+select tests.ok((select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000094/%') = 3,
+                'C03-12a (AUD-S6, H-2) En su carpeta quedan 3 objetos');
 select tests.ok(tests.filas($$delete from storage.objects where name = (select min(name) from storage.objects where name like '00000000-0000-0000-0000-000000000094/%')$$) = 1
                 and tests.filas($$insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-000000000094/fa000000-0000-0000-0000-000000000094.jpg')$$) = 1,
                 'C03-12b (H-2, control positivo) Si borra una foto huérfana, vuelve a tener cupo');
