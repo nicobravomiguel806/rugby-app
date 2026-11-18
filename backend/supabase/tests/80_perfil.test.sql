@@ -353,6 +353,40 @@ select tests.ok((select count(*) from medical_records where player_id = '0000000
 reset role;
 rollback to savepoint h1;
 
+-- ── C03-14 · H-6 (§6 ronda 2): la liga de un equipo no se cambia desde la app (AT-23) ──
+-- Principio del PO (domain-model.md §1): las columnas que definen permisos son inmutables desde la app.
+-- V6: el entrenador 04 pide `medico`, muda Lobos a la liga c2, el Director de c2 (10, cómplice) se la aprueba y 04
+-- devuelve Lobos a c1. Se revierte al final.
+savepoint h6;
+insert into admin_roles (profile_id, community_id, role) values
+  ('00000000-0000-0000-0000-000000000010', 'c0000000-0000-0000-0000-000000000002', 'director');
+set role authenticated;
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.ok(tests.filas($$insert into team_memberships (team_id, profile_id, role, status) values ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004', 'medico', 'pendiente')$$) = 1,
+                'C03-14 (preparación) El entrenador 04 pide la membresía medico');
+select tests.lanza_con($$update teams set community_id = 'c0000000-0000-0000-0000-000000000002' where id = 'a0000000-0000-0000-0000-000000000001'$$,
+                       'liga de un equipo no se cambia', 'C03-14a (H-6, V6a, AT-23) El staff no cambia la liga de su equipo');
+select tests.como('00000000-0000-0000-0000-000000000010');
+select tests.ok(tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000010' where profile_id = '00000000-0000-0000-0000-000000000004' and role = 'medico'$$) <= 0,
+                'C03-14b (H-6, V6b) Un admin de otra liga no aprueba la membresía medico de Lobos (0 filas o error)');
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.filas($$update teams set community_id = 'c0000000-0000-0000-0000-000000000001' where id = 'a0000000-0000-0000-0000-000000000001'$$);
+select tests.ok((select community_id from teams where id = 'a0000000-0000-0000-0000-000000000001') = 'c0000000-0000-0000-0000-000000000001'
+                and (select status from team_memberships where profile_id = '00000000-0000-0000-0000-000000000004' and role = 'medico') = 'pendiente',
+                'C03-14c (H-6, V6c) Lobos sigue en su liga y la membresía medico de 04 sigue pendiente');
+select tests.ok((select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000007') = 0,
+                'C03-14d (H-6, V6d) El entrenador 04 no lee el registro médico del menor 07');
+select tests.ok(tests.filas($$update teams set name = 'Lobos QRO' where id = 'a0000000-0000-0000-0000-000000000001'$$) = 1,
+                'C03-14e (H-6, control positivo) El staff sigue editando los demás datos de su equipo');
+reset role;
+-- service_role (soporte) sí cambia la liga (en Supabase tiene todos los privilegios; el stub local no, se le dan aquí).
+grant select, update on public.teams to service_role;
+set role service_role;
+select tests.ok(tests.filas($$update teams set community_id = 'c0000000-0000-0000-0000-000000000002' where id = 'a0000000-0000-0000-0000-000000000001'$$) = 1,
+                'C03-14f (H-6, control positivo) service_role sí cambia la liga de un equipo');
+reset role;
+rollback to savepoint h6;
+
 -- ── C03-12 · H-2 (§6 ronda 1): cupo de fotos y aviso vigente para subir (AUD-S6, AT-22) ──
 -- 94 acepta el aviso y no tiene perfil; 95 no acepta el aviso. Se revierte al final.
 savepoint h2;
