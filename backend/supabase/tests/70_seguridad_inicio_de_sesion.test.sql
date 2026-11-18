@@ -153,11 +153,12 @@ set role authenticated;
 select tests.como_en_sesion('00000000-0000-0000-0000-000000000070', 'sesion-a-r3');
 select tests.ok(tests.valor($$not aviso_de_privacidad_aceptado('v0-borrador')$$),
                 'C02-S7a (preparación) A no tiene el aviso vigente');
--- C-03 H-3: se exige el error de RLS (no cualquier error) y se prueban las dos formas, sin liga y con liga.
+-- C-03 H-3: se exige el error de RLS (no cualquier error). C02-S7 es la que prueba el aviso; C02-S7b solo deja fijo que
+-- con liga se niega siempre, con o sin aviso (`perfiles_alta` exige `community_id is null`; H-11).
 select tests.lanza_con($$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000070', 'Persona', 'C-02')$$,
                        'row-level security', 'C02-S7 (C-03, cierra H-14 para el perfil) Sin aviso vigente, el servidor no deja crear el perfil sin liga');
 select tests.lanza_con($$insert into profiles (id, community_id, first_name, last_name) values ('00000000-0000-0000-0000-000000000070', 'c0000000-0000-0000-0000-000000000070', 'Persona', 'C-02')$$,
-                       'row-level security', 'C02-S7b (C-03, H-3) Sin aviso vigente, tampoco con liga');
+                       'row-level security', 'C02-S7b (C-03, H-3, H-11) Con liga se niega siempre (perfiles_alta)');
 reset role;
 
 rollback;
