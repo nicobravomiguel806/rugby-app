@@ -57,6 +57,11 @@ begin
   if v_foto is null and exists (select 1 from public.profile_types t where t.profile_id = v_id and t.type <> 'fan') then
     raise exception 'foto_obligatoria' using errcode = '22023';
   end if;
+  -- H-4 (seguridad, ronda 1): candado sobre el objeto de la foto hasta el commit, para que otra sesión del mismo usuario
+  -- no la borre entre esta comprobación y el commit (un borrado ya en curso se espera y luego se ve).
+  if v_foto is not null then
+    perform 1 from storage.objects o where o.bucket_id = 'avatars' and o.name = v_foto for key share;
+  end if;
   if v_foto is not null and (
        split_part(v_foto, '/', 1) <> v_id::text
        or not exists (select 1 from storage.objects o where o.bucket_id = 'avatars' and o.name = v_foto)) then
