@@ -9,7 +9,8 @@
 -- 3) RPC `public.crear_perfil`: todo o nada, idempotente, `security invoker` sobre `auth.uid()`.
 -- 4) Políticas: `perfiles_alta` sin liga y con el aviso vigente; `tipos_alta` para cualquier tipo propio (D-1).
 -- 5) D-1: `privado.es_medico()` sale de la membresía `medico` aprobada, no del tipo declarado; esa membresía la aprueba
---    un admin de la liga del equipo y nadie resuelve su propia afiliación (H-1 de seguridad).
+--    un admin de la liga del equipo y nadie resuelve su propia afiliación (H-1 de seguridad). Las columnas que definen
+--    permisos (liga del equipo; persona, equipo y rol de una afiliación) no se cambian desde la app (H-6, H-7).
 -- 6) Storage: bucket privado `avatars` (solo JPEG, 5 MB) y políticas por carpeta sobre `storage.objects`.
 -- 7) Permisos explícitos de las funciones nuevas o recreadas.
 
@@ -160,19 +161,25 @@ create policy afiliacion_resolucion_medico on public.team_memberships for update
   with check (role = 'medico' and profile_id <> auth.uid() and resolved_by = auth.uid()
               and privado.es_admin_comunidad((select t.community_id from public.teams t where t.id = team_id)));
 
--- (b) El rol de una afiliación aprobada no se cambia desde la app (se pide otra). Trigger y no política: una política
--- no ve el valor anterior. service_role y las funciones `security definer` (corren como su dueño) sí pueden.
+-- (b) y H-7 (seguridad, ronda 2; PO 2026-11-17): una resolución solo cambia `status` y `resolved_by`. La persona, el
+-- equipo y el rol de una afiliación no se cambian desde la app, en ningún estado (se pide otra): si no, el staff
+-- reasigna una afiliación a un menor ajeno o cambia el titular de una solicitud de médico antes de que el admin la
+-- apruebe. Trigger y no política: una política no ve el valor anterior. Sin lista de columnas, para que ningún
+-- `update` lo esquive. service_role y las funciones `security definer` (corren como su dueño) sí pueden.
 create or replace function privado.rol_de_afiliacion_inmutable() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
 begin
-  if old.status = 'aprobada' and new.role is distinct from old.role and current_user in ('authenticated', 'anon') then
-    raise exception 'El rol de una afiliación aprobada no se cambia: pide una afiliación nueva (H-1)'
+  if current_user in ('authenticated', 'anon') and (
+       new.team_id is distinct from old.team_id
+       or new.profile_id is distinct from old.profile_id
+       or new.role is distinct from old.role) then
+    raise exception 'Una afiliación no cambia de equipo, persona ni rol: pide una afiliación nueva (H-7)'
       using errcode = '42501';
   end if;
   return new;
 end $$;
 
-create trigger afiliacion_rol_inmutable before update of role on public.team_memberships
+create trigger afiliacion_rol_inmutable before update on public.team_memberships
   for each row execute function privado.rol_de_afiliacion_inmutable();
 
 -- H-6 (seguridad, ronda 2; PO 2026-11-17): las columnas que definen permisos son inmutables desde la app
