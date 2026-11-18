@@ -520,5 +520,17 @@ select tests.ok((select p.prosrc ~* 'from\s+storage\.objects\s+o\s+where\s+o\.bu
                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                  where n.nspname = 'privado' and p.proname = 'validar_perfil'),
                 'C03-S10 (H-4) validar_perfil toma un candado for key share sobre el objeto de la foto antes de comprobarlo');
+-- H-8 (§6 ronda 2): una ráfaga concurrente evadía el cupo de 3. La concurrencia necesita varias sesiones (el runner usa
+-- una sola; el resultado de la ráfaga está en C-03 §8), así que se fija la forma: la política cuenta en una función
+-- volatile (instantánea nueva después del candado) que toma primero un candado de aviso por usuario.
+select tests.ok((select p.prosecdef and p.provolatile = 'v' and 'search_path=public, pg_temp' = any(p.proconfig)
+                        and p.prosrc ~* 'pg_advisory_xact_lock\s*\(\s*hashtextextended\s*\(\s*''avatars:''\s*\|\|\s*auth\.uid\(\)'
+                        and position('pg_advisory_xact_lock' in p.prosrc) < position('count(' in p.prosrc)
+                 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                 where n.nspname = 'privado' and p.proname = 'cupo_de_avatars_disponible')
+                and (select with_check ~ 'cupo_de_avatars_disponible\(\)' and with_check !~* 'count\('
+                     from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'avatars_alta')
+                and not has_function_privilege('anon', 'privado.cupo_de_avatars_disponible()', 'EXECUTE'),
+                'C03-S11 (H-8) avatars_alta cuenta el cupo en una función volatile security definer que toma antes un candado por usuario');
 
 rollback;
