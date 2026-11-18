@@ -227,4 +227,27 @@ class RepositorioDeSesionSupabaseTest {
 
         esperarError(ErrorDeAutenticacion.SinConexion) { repo.iniciarSesion("jugador@rugby.mx", "x") }
     }
+
+    /** C-03 · P-5: la sesión de Google trae nombre, apellidos y foto para la precarga del perfil (nunca para permisos). */
+    @Test fun `CP-171c la sesion de Google trae los datos de la precarga`() = runTest {
+        val conGoogle = """
+            {"access_token":"at-123","token_type":"bearer","expires_in":3600,"expires_at":4102444800,"refresh_token":"rt-123",
+             "user":{"id":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc","aud":"authenticated","email":"jugador@rugby.mx",
+                     "app_metadata":{},
+                     "user_metadata":{"name":"Daniela Pérez López","given_name":"Daniela","family_name":" Pérez López ",
+                                      "picture":"https://lh3.googleusercontent.com/a/x=s96-c"},
+                     "created_at":"2026-11-05T00:00:00Z","updated_at":"2026-11-05T00:00:00Z"}}
+        """.trimIndent()
+        val servidor = ServidorFalso().apply { responder = { respond(conGoogle, HttpStatusCode.OK, json) } }
+
+        val sesion = repositorio(servidor).iniciarSesion(credencial, nonce = "crudo-123")
+
+        assertEquals(
+            Sesion(
+                "8f2c0a4e-1b2d-4c3e-9f00-123456789abc", "jugador@rugby.mx", nombre = "Daniela Pérez López",
+                nombreDePila = "Daniela", apellidos = "Pérez López", urlDeFoto = "https://lh3.googleusercontent.com/a/x=s96-c",
+            ),
+            sesion,
+        )
+    }
 }
