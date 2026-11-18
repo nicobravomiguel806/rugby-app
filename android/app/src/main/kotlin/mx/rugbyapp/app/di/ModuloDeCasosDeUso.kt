@@ -14,6 +14,17 @@ import mx.rugbyapp.domain.cuentas.CerrarSesionUseCase
 import mx.rugbyapp.domain.cuentas.ConfirmarCorreoUseCase
 import mx.rugbyapp.domain.cuentas.ConfirmarRecuperacionDeContrasenaUseCase
 import mx.rugbyapp.domain.cuentas.ConsultarAvisoAceptadoUseCase
+import mx.rugbyapp.domain.cuentas.CrearPerfilUseCase
+import mx.rugbyapp.domain.cuentas.DescargadorDeFotoDePrecarga
+import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
+import mx.rugbyapp.domain.cuentas.HayQueCrearElPerfilUseCase
+import mx.rugbyapp.domain.cuentas.LectorDeFotoDePerfil
+import mx.rugbyapp.domain.cuentas.LeerFotoDePerfilUseCase
+import mx.rugbyapp.domain.cuentas.MarcaDePerfilConfirmado
+import mx.rugbyapp.domain.cuentas.PrecargarPerfilUseCase
+import mx.rugbyapp.domain.cuentas.ProcesadorDeFoto
+import mx.rugbyapp.domain.cuentas.RepositorioDePerfil
+import mx.rugbyapp.domain.cuentas.ValidadorDePerfil
 import mx.rugbyapp.domain.cuentas.GeneradorDeNonce
 import mx.rugbyapp.domain.cuentas.HashDeNonce
 import mx.rugbyapp.domain.cuentas.HayQuePedirElAvisoAlArrancarUseCase
@@ -59,8 +70,29 @@ object ModuloDeCasosDeUso {
     @Provides
     fun obtenerSesionActual(repositorio: RepositorioDeSesion): ObtenerSesionActualUseCase = ObtenerSesionActualUseCase(repositorio)
 
+    // C-03 · P-2: cerrar sesión borra la marca de perfil confirmado (CP-177e).
     @Provides
-    fun cerrarSesion(repositorio: RepositorioDeSesion): CerrarSesionUseCase = CerrarSesionUseCase(repositorio)
+    fun cerrarSesion(repositorio: RepositorioDeSesion, marca: MarcaDePerfilConfirmado): CerrarSesionUseCase =
+        CerrarSesionUseCase(repositorio, marca)
+
+    // C-03 · Perfil: candado de CA-7, creación todo o nada, precarga y fotos.
+    @Provides
+    fun hayQueCrearElPerfil(repositorio: RepositorioDePerfil, marca: MarcaDePerfilConfirmado): HayQueCrearElPerfilUseCase =
+        HayQueCrearElPerfilUseCase(repositorio, marca)
+
+    @Provides
+    fun crearPerfil(procesador: ProcesadorDeFoto, repositorio: RepositorioDePerfil, marca: MarcaDePerfilConfirmado): CrearPerfilUseCase =
+        CrearPerfilUseCase(ValidadorDePerfil(), procesador, repositorio, marca)
+
+    @Provides
+    fun precargarPerfil(): PrecargarPerfilUseCase = PrecargarPerfilUseCase()
+
+    @Provides
+    fun descargarFotoDePrecarga(descargador: DescargadorDeFotoDePrecarga): DescargarFotoDePrecargaUseCase =
+        DescargarFotoDePrecargaUseCase(descargador)
+
+    @Provides
+    fun leerFotoDePerfil(lector: LectorDeFotoDePerfil): LeerFotoDePerfilUseCase = LeerFotoDePerfilUseCase(lector)
 
     // C-02 · Recuperación de contraseña (CA-2, D-7).
     @Provides
