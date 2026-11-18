@@ -192,11 +192,16 @@ create policy avatars_lectura on storage.objects for select to authenticated
          and privado.puede_ver_perfil(privado.uuid_o_nulo((storage.foldername(name))[1])));
 
 -- Alta: carpeta propia, nombre «<uid>/<uuid>.jpg» y todavía sin perfil (cambiar la foto es editar el perfil, D-9).
+-- H-2 (seguridad, ronda 1): además, con el aviso vigente (sin aviso no hay perfil, CA-7) y con un cupo de 3 objetos en
+-- la carpeta, para que no sirva de almacén. 3 deja reintentar aunque queden huérfanas; borrarlas devuelve el cupo.
 create policy avatars_alta on storage.objects for insert to authenticated
   with check (bucket_id = 'avatars'
               and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'
               and (storage.foldername(name))[1] = auth.uid()::text
-              and not exists (select 1 from public.profiles p where p.id = auth.uid()));
+              and not exists (select 1 from public.profiles p where p.id = auth.uid())
+              and privado.aviso_vigente(auth.uid(), privado.version_vigente_del_aviso())
+              and (select count(*) from storage.objects o
+                   where o.bucket_id = 'avatars' and (storage.foldername(o.name))[1] = auth.uid()::text) < 3);
 
 -- Baja: carpeta propia y nunca la foto que usa su perfil (borra las huérfanas de un intento fallido).
 create policy avatars_baja on storage.objects for delete to authenticated
