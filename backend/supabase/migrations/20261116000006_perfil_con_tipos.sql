@@ -220,6 +220,18 @@ create policy avatars_lectura on storage.objects for select to authenticated
   using (bucket_id = 'avatars'
          and privado.puede_ver_perfil(privado.uuid_o_nulo((storage.foldername(name))[1])));
 
+-- H-8 (seguridad, ronda 2): el cupo se cuenta después de un candado de aviso por usuario, que dura hasta el commit. Así
+-- las subidas simultáneas del mismo usuario se cuentan una tras otra. `volatile`: cada consulta de la función toma una
+-- instantánea nueva, así que el conteo, hecho después de esperar el candado, ve las subidas ya confirmadas.
+-- `security definer` para contar sin depender de RLS; `search_path` fijo (ADR 0003); sin SQL dinámico.
+create or replace function privado.cupo_de_avatars_disponible() returns boolean
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('avatars:' || auth.uid()::text, 0));
+  return (select count(*) from storage.objects o
+          where o.bucket_id = 'avatars' and (storage.foldername(o.name))[1] = auth.uid()::text) < 3;
+end $$;
+
 -- Alta: carpeta propia, nombre «<uid>/<uuid>.jpg» y todavía sin perfil (cambiar la foto es editar el perfil, D-9).
 -- H-2 (seguridad, ronda 1): además, con el aviso vigente (sin aviso no hay perfil, CA-7) y con un cupo de 3 objetos en
 -- la carpeta, para que no sirva de almacén. 3 deja reintentar aunque queden huérfanas; borrarlas devuelve el cupo.
@@ -229,8 +241,7 @@ create policy avatars_alta on storage.objects for insert to authenticated
               and (storage.foldername(name))[1] = auth.uid()::text
               and not exists (select 1 from public.profiles p where p.id = auth.uid())
               and privado.aviso_vigente(auth.uid(), privado.version_vigente_del_aviso())
-              and (select count(*) from storage.objects o
-                   where o.bucket_id = 'avatars' and (storage.foldername(o.name))[1] = auth.uid()::text) < 3);
+              and privado.cupo_de_avatars_disponible());
 
 -- Baja: carpeta propia y nunca la foto que usa su perfil (borra las huérfanas de un intento fallido).
 create policy avatars_baja on storage.objects for delete to authenticated
@@ -246,10 +257,12 @@ revoke all on function privado.uuid_o_nulo(text) from public, anon;
 revoke all on function privado.es_medico() from public, anon;
 revoke all on function privado.rol_de_afiliacion_inmutable() from public, anon;
 revoke all on function privado.liga_del_equipo_inmutable() from public, anon;
+revoke all on function privado.cupo_de_avatars_disponible() from public, anon;
 revoke all on function public.crear_perfil(text, text, public.tipo_perfil[], text) from public, anon;
 grant execute on function privado.validar_perfil() to authenticated;
 grant execute on function privado.uuid_o_nulo(text) to authenticated;
 grant execute on function privado.es_medico() to authenticated;
 grant execute on function privado.rol_de_afiliacion_inmutable() to authenticated;
 grant execute on function privado.liga_del_equipo_inmutable() to authenticated;
+grant execute on function privado.cupo_de_avatars_disponible() to authenticated;
 grant execute on function public.crear_perfil(text, text, public.tipo_perfil[], text) to authenticated;
