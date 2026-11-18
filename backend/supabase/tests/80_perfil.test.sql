@@ -401,5 +401,11 @@ select tests.ok((select count(*) from pg_policies where schemaname = 'storage' a
                 'C03-S8 avatars tiene solo lectura, alta y baja para authenticated; nada de update ni para anon');
 select tests.ok(privado.uuid_o_nulo('../x') is null and privado.uuid_o_nulo('00000000-0000-0000-0000-000000000080') = '00000000-0000-0000-0000-000000000080',
                 'C03-S9 uuid_o_nulo no lanza con una carpeta que no es uuid');
+-- H-4: la carrera entre comprobar la foto y el commit necesita dos sesiones; el runner usa una sola, así que se fija la
+-- forma (el candado existe) y no el comportamiento concurrente.
+select tests.ok((select p.prosrc ~* 'from\s+storage\.objects\s+o\s+where\s+o\.bucket_id\s*=\s*''avatars''\s+and\s+o\.name\s*=\s*v_foto\s+for\s+key\s+share'
+                 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                 where n.nspname = 'privado' and p.proname = 'validar_perfil'),
+                'C03-S10 (H-4) validar_perfil toma un candado for key share sobre el objeto de la foto antes de comprobarlo');
 
 rollback;
