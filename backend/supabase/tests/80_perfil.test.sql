@@ -339,6 +339,26 @@ select tests.ok((select count(*) from medical_records where player_id = '0000000
 reset role;
 rollback to savepoint h1;
 
+-- ── C03-12 · H-2 (§6 ronda 1): cupo de fotos y aviso vigente para subir (AUD-S6, AT-22) ──
+-- 94 acepta el aviso y no tiene perfil; 95 no acepta el aviso. Se revierte al final.
+savepoint h2;
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000094'), ('00000000-0000-0000-0000-000000000095');
+set role authenticated;
+select tests.como_con_proveedor('00000000-0000-0000-0000-000000000094', 'email');
+select public.aceptar_aviso_de_privacidad('v0-borrador', '{}');
+select tests.ok((select count(*) from generate_series(1, 20) g
+                 where tests.filas(format($f$insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-000000000094/%s.jpg')$f$, gen_random_uuid())) = 1) = 3
+                and (select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000094/%') = 3,
+                'C03-12a (AUD-S6, H-2) Sin perfil, un usuario sube como máximo 3 fotos a su carpeta (de 20 intentos, 3)');
+select tests.ok(tests.filas($$delete from storage.objects where name = (select min(name) from storage.objects where name like '00000000-0000-0000-0000-000000000094/%')$$) = 1
+                and tests.filas($$insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-000000000094/fa000000-0000-0000-0000-000000000094.jpg')$$) = 1,
+                'C03-12b (H-2, control positivo) Si borra una foto huérfana, vuelve a tener cupo');
+select tests.como_con_proveedor('00000000-0000-0000-0000-000000000095', 'email');
+select tests.lanza_con($$insert into storage.objects (bucket_id, name) values ('avatars', '00000000-0000-0000-0000-000000000095/fa000000-0000-0000-0000-000000000095.jpg')$$,
+                       'row-level security', 'C03-12c (H-2) Sin el aviso vigente no se sube ninguna foto');
+reset role;
+rollback to savepoint h2;
+
 -- ── Propiedades de las funciones, triggers y políticas nuevas ───────────────────
 select tests.ok((select not p.prosecdef and 'search_path=public, pg_temp' = any(p.proconfig)
                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
