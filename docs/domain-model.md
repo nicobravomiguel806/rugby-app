@@ -11,6 +11,7 @@ Las reglas se describen aquí en lenguaje natural. El código de Swift y Kotlin 
 - Un **jugador o staff** entra a una liga por una **solicitud que aprueba el Director de esa liga**. Nadie elige ni cambia por su cuenta la liga de su perfil (AT-18).
 
 ## 1. Perfiles y permisos
+- **Columnas que definen permisos (C-03, ronda 2 de seguridad, PO 2026-11-17).** Las columnas que definen permisos (la **liga del equipo**; la **persona**, el **equipo** y el **rol** de una afiliación) son **inmutables desde la app**. Los cambios legítimos solo los hace soporte con `service_role`. Resolver una afiliación solo cambia su estado y quién la resolvió; para otra persona, otro equipo u otro rol se pide una afiliación nueva.
 - **Tipos de perfil (C-03).** Un perfil tiene uno o varios tipos: fan, jugador, entrenador, manager, médico, árbitro y padre/tutor. Fan viene marcado por defecto y se puede desmarcar si se elige otro; siempre queda al menos uno. Los tipos son **declarativos y no dan permisos**: cualquiera puede marcarse árbitro o médico. Los permisos reales llegan al validarse con un equipo o con un administrador (A-01 a A-03): por ejemplo, ver datos médicos exige ser médico aprobado de un equipo, no tener el tipo médico.
 - Un **menor** (menos de 18 años) solo es visible para él mismo, sus tutores aprobados, el staff aprobado de su equipo y los administradores de su comunidad.
 - La tutela la solicita el tutor y la **valida un administrador**; nadie se aprueba a sí mismo.
