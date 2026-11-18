@@ -1,6 +1,8 @@
 package mx.rugbyapp.presentation.cuentas
 
 import androidx.lifecycle.ViewModel
+import mx.rugbyapp.domain.cuentas.DatosDePerfilPrecargados
+import mx.rugbyapp.domain.cuentas.Perfil
 import mx.rugbyapp.domain.cuentas.Sesion
 
 /**
@@ -17,6 +19,10 @@ class EventosDeCuenta : ViewModel() {
 
     /** Sesión que muestra «Sesión iniciada»; sobrevive a la rotación. */
     var sesionActivada: Sesion? = null
+
+    /** C-03 · La precarga del perfil en curso y el perfil que muestra «Mi perfil»; sobreviven a la rotación. */
+    var precargaDelPerfil: DatosDePerfilPrecargados? = null
+    var perfilGuardado: Perfil? = null
 
     private val atendidos = mutableMapOf<String, Any>()
 
@@ -37,5 +43,7 @@ class EventosDeCuenta : ViewModel() {
         const val INICIO_DE_SESION = "inicioDeSesion"
         const val NUEVA_CONTRASENA = "nuevaContrasena"
         const val ENLACE_INVALIDO = "enlaceInvalido"
+        // C-03
+        const val PERFIL = "perfil"
     }
 }
