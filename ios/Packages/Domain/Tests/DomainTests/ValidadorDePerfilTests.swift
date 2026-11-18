@@ -119,4 +119,13 @@ final class ValidadorDePerfilTests: XCTestCase {
         XCTAssertEqual(TipoDePerfil.ordenParaMostrar.map(\.rawValue),
                        ["fan", "jugador", "entrenador", "manager", "medico", "arbitro", "padre"])
     }
+
+    /// C-03 Fase 2 · La pantalla de datos muestra «Obligatoria» u «Opcional» con la misma regla que valida (CA-5).
+    func test_CP171f_laFotoEsObligatoriaSoloConAlgunTipoDistintoDeFan() {
+        XCTAssertFalse(ValidadorDePerfil.fotoEsObligatoria(tipos: [.fan]))
+        XCTAssertFalse(ValidadorDePerfil.fotoEsObligatoria(tipos: []))
+        for tipo in TipoDePerfil.allCases where !tipo.esFan {
+            XCTAssertTrue(ValidadorDePerfil.fotoEsObligatoria(tipos: [.fan, tipo]), "\(tipo)")
+        }
+    }
 }
