@@ -175,6 +175,23 @@ end $$;
 create trigger afiliacion_rol_inmutable before update of role on public.team_memberships
   for each row execute function privado.rol_de_afiliacion_inmutable();
 
+-- H-6 (seguridad, ronda 2; PO 2026-11-17): las columnas que definen permisos son inmutables desde la app
+-- (domain-model.md §1). La liga de un equipo decide qué admin aprueba la membresía `medico`: si el staff pudiera cambiarla
+-- (`equipos_edicion` no tiene `with check` propio), la llevaría a la liga de un admin cómplice. Mismo patrón que
+-- `perfiles_comunidad_inmutable` (C-01); service_role (soporte) sí puede.
+create or replace function privado.liga_del_equipo_inmutable() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if new.community_id is distinct from old.community_id and current_user in ('authenticated', 'anon') then
+    raise exception 'La liga de un equipo no se cambia desde la app: la cambia soporte (H-6)'
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+create trigger equipo_liga_inmutable before update on public.teams
+  for each row execute function privado.liga_del_equipo_inmutable();
+
 -- ── 6. Storage: bucket privado avatars (ADR 0012) ───────────────────────────────
 -- Privado: no hay URL pública (CA-6). Solo JPEG: la app siempre sube un JPEG nuevo; 5 MB es la red de seguridad (R-3).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -221,9 +238,11 @@ revoke all on function privado.validar_perfil() from public, anon;
 revoke all on function privado.uuid_o_nulo(text) from public, anon;
 revoke all on function privado.es_medico() from public, anon;
 revoke all on function privado.rol_de_afiliacion_inmutable() from public, anon;
+revoke all on function privado.liga_del_equipo_inmutable() from public, anon;
 revoke all on function public.crear_perfil(text, text, public.tipo_perfil[], text) from public, anon;
 grant execute on function privado.validar_perfil() to authenticated;
 grant execute on function privado.uuid_o_nulo(text) to authenticated;
 grant execute on function privado.es_medico() to authenticated;
 grant execute on function privado.rol_de_afiliacion_inmutable() to authenticated;
+grant execute on function privado.liga_del_equipo_inmutable() to authenticated;
 grant execute on function public.crear_perfil(text, text, public.tipo_perfil[], text) to authenticated;
