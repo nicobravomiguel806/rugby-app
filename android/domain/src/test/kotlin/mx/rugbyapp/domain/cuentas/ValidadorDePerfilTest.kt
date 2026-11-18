@@ -142,4 +142,13 @@ class ValidadorDePerfilTest {
             TipoDePerfil.ordenParaMostrar.map { it.valorCrudo },
         )
     }
+
+    /** C-03 Fase 2 · La pantalla de datos muestra «Obligatoria» u «Opcional» con la misma regla que valida (CA-5). */
+    @Test fun `CP-171f la foto es obligatoria solo con algun tipo distinto de Fan`() {
+        assertEquals(false, ValidadorDePerfil.fotoEsObligatoria(setOf(TipoDePerfil.FAN)))
+        assertEquals(false, ValidadorDePerfil.fotoEsObligatoria(emptySet()))
+        TipoDePerfil.entries.filter { !it.esFan }.forEach {
+            assertEquals(it.toString(), true, ValidadorDePerfil.fotoEsObligatoria(setOf(TipoDePerfil.FAN, it)))
+        }
+    }
 }
