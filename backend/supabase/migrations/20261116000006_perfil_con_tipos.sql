@@ -8,7 +8,8 @@
 --    distinto de fan; la foto existe en `avatars` y está en la carpeta del perfil.
 -- 3) RPC `public.crear_perfil`: todo o nada, idempotente, `security invoker` sobre `auth.uid()`.
 -- 4) Políticas: `perfiles_alta` sin liga y con el aviso vigente; `tipos_alta` para cualquier tipo propio (D-1).
--- 5) D-1: `privado.es_medico()` sale de la membresía `medico` aprobada, no del tipo declarado.
+-- 5) D-1: `privado.es_medico()` sale de la membresía `medico` aprobada, no del tipo declarado; esa membresía la aprueba
+--    un admin de la liga del equipo y nadie resuelve su propia afiliación (H-1 de seguridad).
 -- 6) Storage: bucket privado `avatars` (solo JPEG, 5 MB) y políticas por carpeta sobre `storage.objects`.
 -- 7) Permisos explícitos de las funciones nuevas o recreadas.
 
@@ -139,6 +140,36 @@ language sql stable security definer set search_path = public, pg_temp as $$
                  where profile_id = auth.uid() and role = 'medico' and status = 'aprobada');
 $$;
 
+-- H-1 (seguridad, ronda 1; PO 2026-11-17): con D-1, la membresía `medico` aprobada es el permiso de médico, así que el
+-- equipo no puede darlo solo (domain-model.md §1, «Afiliación de médico»).
+-- (a) Nadie resuelve su propia solicitud. (b) El staff no aprueba una membresía `medico`: la aprueba un admin de la liga
+-- del equipo. El staff sí puede rechazarla.
+drop policy afiliacion_resolucion on public.team_memberships;
+create policy afiliacion_resolucion on public.team_memberships for update to authenticated
+  using (privado.es_staff_del_equipo(team_id) and profile_id <> auth.uid())
+  with check (privado.es_staff_del_equipo(team_id) and profile_id <> auth.uid() and resolved_by = auth.uid()
+              and not (role = 'medico' and status = 'aprobada'));
+create policy afiliacion_resolucion_medico on public.team_memberships for update to authenticated
+  using (role = 'medico' and profile_id <> auth.uid()
+         and privado.es_admin_comunidad((select t.community_id from public.teams t where t.id = team_id)))
+  with check (role = 'medico' and profile_id <> auth.uid() and resolved_by = auth.uid()
+              and privado.es_admin_comunidad((select t.community_id from public.teams t where t.id = team_id)));
+
+-- (b) El rol de una afiliación aprobada no se cambia desde la app (se pide otra). Trigger y no política: una política
+-- no ve el valor anterior. service_role y las funciones `security definer` (corren como su dueño) sí pueden.
+create or replace function privado.rol_de_afiliacion_inmutable() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  if old.status = 'aprobada' and new.role is distinct from old.role and current_user in ('authenticated', 'anon') then
+    raise exception 'El rol de una afiliación aprobada no se cambia: pide una afiliación nueva (H-1)'
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+create trigger afiliacion_rol_inmutable before update of role on public.team_memberships
+  for each row execute function privado.rol_de_afiliacion_inmutable();
+
 -- ── 6. Storage: bucket privado avatars (ADR 0012) ───────────────────────────────
 -- Privado: no hay URL pública (CA-6). Solo JPEG: la app siempre sube un JPEG nuevo; 5 MB es la red de seguridad (R-3).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -179,8 +210,10 @@ create policy avatars_baja on storage.objects for delete to authenticated
 revoke all on function privado.validar_perfil() from public, anon;
 revoke all on function privado.uuid_o_nulo(text) from public, anon;
 revoke all on function privado.es_medico() from public, anon;
+revoke all on function privado.rol_de_afiliacion_inmutable() from public, anon;
 revoke all on function public.crear_perfil(text, text, public.tipo_perfil[], text) from public, anon;
 grant execute on function privado.validar_perfil() to authenticated;
 grant execute on function privado.uuid_o_nulo(text) to authenticated;
 grant execute on function privado.es_medico() to authenticated;
+grant execute on function privado.rol_de_afiliacion_inmutable() to authenticated;
 grant execute on function public.crear_perfil(text, text, public.tipo_perfil[], text) to authenticated;
