@@ -265,6 +265,20 @@ select tests.ok((select count(*) from storage.objects where name = '00000000-000
 select tests.ok((select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000091/%') = 0
                 and (select count(*) from profiles where id = '00000000-0000-0000-0000-000000000091') = 0,
                 'C03-9 (CP-175, AT-01) Un adulto no ve el perfil ni la foto de un menor ajeno de su liga');
+-- H-5 (§6 ronda 1): la matriz de §3.3 para «otro autenticado, misma liga» (90 ve a 88, pero no lo cambia).
+select tests.ok(tests.filas($$delete from profile_types where profile_id = '00000000-0000-0000-0000-000000000088'$$) <= 0
+                and (select count(*) from profile_types where profile_id = '00000000-0000-0000-0000-000000000088') = 1,
+                'C03-13a (CP-175, H-5 i) Un adulto de la misma liga no borra los tipos de otro perfil (0 filas)');
+select tests.ok(tests.filas($$update profiles set first_name = 'Cambiado', photo_path = null where id = '00000000-0000-0000-0000-000000000088'$$) <= 0
+                and (select first_name from profiles where id = '00000000-0000-0000-0000-000000000088') = 'Adulto',
+                'C03-13b (CP-175, H-5 ii) Un adulto de la misma liga no edita el perfil de otro (0 filas)');
+-- AUD-S1 a S3: la configuración del bucket (privado, solo JPEG, 5 MB) no la cambia un usuario con sesión.
+select tests.ok(tests.filas($$update storage.buckets set public = true, allowed_mime_types = null, file_size_limit = null where id = 'avatars'$$) <= 0,
+                'C03-13c (CP-175, H-5 iii, AUD-S1) Un autenticado no cambia la configuración del bucket avatars (0 filas o error)');
+select tests.ok(tests.filas($$insert into storage.buckets (id, name, public) values ('c03-intruso', 'c03-intruso', true)$$) <= 0,
+                'C03-13c (CP-175, H-5 iii, AUD-S2) Un autenticado no crea buckets (0 filas o error)');
+select tests.ok(tests.filas($$delete from storage.buckets where id = 'avatars'$$) <= 0,
+                'C03-13c (CP-175, H-5 iii, AUD-S3) Un autenticado no borra el bucket avatars (0 filas o error)');
 
 -- ── C03-10 · D-1: declararse médico o árbitro no da permisos (CP-176) ───────────
 select tests.como('00000000-0000-0000-0000-000000000092');
