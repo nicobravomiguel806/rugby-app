@@ -284,6 +284,61 @@ select tests.lanza_con($$insert into profile_types values ('00000000-0000-0000-0
                        'C03-10d (CP-176) Nadie le pone tipos a otro perfil');
 reset role;
 
+-- ── C03-11 · H-1 (§6 ronda 1): nadie se vuelve médico sin un admin de la liga (CP-176e) ──
+-- Usa la semilla de 10_: 04 entrenador aprobado de Lobos (liga …c1), 02 Director de esa liga, 06 jugador adulto y 07
+-- menor de Lobos (con registro médico), 09 fan de la liga. 93 es un manager aprobado de Lobos. Se revierte al final.
+savepoint h1;
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000093');
+insert into profiles (id, community_id, first_name, last_name, birth_date) values
+  ('00000000-0000-0000-0000-000000000093', 'c0000000-0000-0000-0000-000000000001', 'Manager', 'Lobos', date '1985-01-01');
+insert into profile_types values ('00000000-0000-0000-0000-000000000093', 'fan');
+insert into team_memberships (team_id, profile_id, role, status) values
+  ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000093', 'manager', 'aprobada');
+set role authenticated;
+-- La reproducción completa de H-1: el entrenador 04 se pide «medico» y se la aprueba él mismo.
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.ok(tests.filas($$insert into team_memberships (team_id, profile_id, role, status) values ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004', 'medico', 'pendiente')$$) = 1,
+                'C03-11 (preparación) El entrenador 04 pide la membresía medico (la solicitud pendiente sí se permite)');
+select tests.ok(tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000004' and role = 'medico'$$) <= 0,
+                'C03-11a (CP-176e, H-1) El entrenador no se aprueba a sí mismo la membresía medico (0 filas o error)');
+select tests.ok((select count(*) from medical_records) = 0,
+                'C03-11a (CP-176e, H-1) Por eso no lee ningún medical_record (tampoco el del menor 07)');
+select tests.ok((select count(*) from match_reports where kind = 'medical') = 0,
+                'C03-11a (CP-176e, H-1) Ni el reporte medical');
+select tests.lanza_con($$insert into medical_records (player_id, medic_id, fitness_status) values ('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004', 'apto')$$,
+                       'row-level security', 'C03-11a (CP-176e, H-1) Ni escribe un medical_record del menor 07');
+select tests.ok(tests.filas($$insert into team_memberships (team_id, profile_id, role, status) values ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004', 'manager', 'pendiente')$$) = 1
+                and tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000004' and role = 'manager'$$) <= 0,
+                'C03-11b (H-1 a) Nadie resuelve su propia solicitud de afiliación, tampoco de otro rol (0 filas o error)');
+-- (b) Otro staff del equipo tampoco aprueba la membresía medico: solo un admin de la liga.
+select tests.como('00000000-0000-0000-0000-000000000093');
+select tests.ok(tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000093' where profile_id = '00000000-0000-0000-0000-000000000004' and role = 'medico'$$) <= 0,
+                'C03-11c (CP-176e, H-1 b) Otro staff del equipo (manager 93) no aprueba la membresía medico de 04 (0 filas o error)');
+-- (b) El staff no cambia el rol de una afiliación ya aprobada.
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.ok(tests.filas($$update team_memberships set role = 'medico', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000006' and role = 'jugador'$$) <= 0
+                and (select count(*) from team_memberships where profile_id = '00000000-0000-0000-0000-000000000006' and role = 'jugador' and status = 'aprobada') = 1,
+                'C03-11d (CP-176e, H-1 b) El staff no cambia a medico el rol de una afiliación aprobada (0 filas o error)');
+select tests.ok(tests.filas($$update team_memberships set role = 'entrenador', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000006' and role = 'jugador'$$) <= 0,
+                'C03-11d (H-1 b) El staff tampoco cambia el rol de una afiliación aprobada a otro rol de staff (0 filas o error)');
+-- Controles positivos: el staff sigue resolviendo las solicitudes ajenas que no son de médico, y el admin de la liga
+-- aprueba la de médico; entonces sí hay acceso a los datos médicos del equipo.
+select tests.como('00000000-0000-0000-0000-000000000009');
+select tests.ok(tests.filas($$insert into team_memberships (team_id, profile_id, role, status) values ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000009', 'jugador', 'pendiente')$$) = 1,
+                'C03-11e (preparación) El fan 09 pide entrar a Lobos como jugador');
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.ok(tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000004' where profile_id = '00000000-0000-0000-0000-000000000009' and role = 'jugador'$$) = 1,
+                'C03-11e (control positivo) El entrenador sí aprueba la solicitud de jugador de otro');
+select tests.como('00000000-0000-0000-0000-000000000002');
+select tests.ok(tests.filas($$update team_memberships set status = 'aprobada', resolved_by = '00000000-0000-0000-0000-000000000002' where profile_id = '00000000-0000-0000-0000-000000000004' and role = 'medico'$$) = 1,
+                'C03-11f (CP-176e, control positivo) El Director de la liga del equipo aprueba la membresía medico de 04');
+select tests.como('00000000-0000-0000-0000-000000000004');
+select tests.ok((select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000007') >= 1
+                and tests.filas($$insert into medical_records (player_id, medic_id, fitness_status) values ('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004', 'apto')$$) = 1,
+                'C03-11f (CP-176e, control positivo) Aprobado por el admin de la liga, 04 sí lee y registra datos médicos de su equipo');
+reset role;
+rollback to savepoint h1;
+
 -- ── Propiedades de las funciones, triggers y políticas nuevas ───────────────────
 select tests.ok((select not p.prosecdef and 'search_path=public, pg_temp' = any(p.proconfig)
                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
