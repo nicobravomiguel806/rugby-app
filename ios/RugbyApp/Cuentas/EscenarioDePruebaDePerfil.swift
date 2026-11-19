@@ -54,6 +54,7 @@ private struct RegistroDeEscenario: RepositorioDeRegistro {
     func registrar(_ datos: DatosDeRegistro) async throws -> ResultadoDeRegistro { .enlaceEnviado(correo: datos.correo) }
     func reenviarVerificacion(correo: String) async throws {}
     func confirmarCorreo(enlace: String) async throws -> Sesion {
+        try? await Task.sleep(for: .seconds(1)) // como el canje real: termina con la hoja ya en pantalla
         guard enlace.contains("code="), !enlace.contains("error") else { throw ErrorDeRegistro.enlaceInvalido }
         sesion.abrir(usuario)
         return usuario

@@ -68,7 +68,8 @@ object ModuloDeDatos {
     fun repositorioDeRecuperacion(cliente: ClienteSupabase): RepositorioDeRecuperacion = RepositorioDeRecuperacionSupabase(cliente)
 
     @Provides @Singleton
-    fun repositorioDeRegistro(cliente: ClienteSupabase): RepositorioDeRegistro = RepositorioDeRegistroSupabase(cliente)
+    fun repositorioDeRegistro(cliente: ClienteSupabase): RepositorioDeRegistro =
+        conEscenario<RepositorioDeRegistro>(RepositorioDeRegistroSupabase(cliente)) { it.registro } // R-31 · CP-177f
 
     @Provides @Singleton
     fun repositorioDeConsentimiento(cliente: ClienteSupabase): RepositorioDeConsentimiento =

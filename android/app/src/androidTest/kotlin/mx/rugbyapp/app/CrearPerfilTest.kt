@@ -1,5 +1,7 @@
 package mx.rugbyapp.app
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import mx.rugbyapp.app.cuentas.EscenarioDePruebaDePerfil
 import org.junit.After
 import org.junit.Rule
@@ -32,6 +35,13 @@ class CrearPerfilTest {
     private fun arrancar(nombre: String) {
         EscenarioDePruebaDePerfil.actual = EscenarioDePruebaDePerfil(nombre)
         escenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    /** R-31 · En frío desde un enlace del correo (como `adb shell am start -d …`), con el escenario puesto. */
+    private fun arrancarConEnlace(nombre: String, enlace: String) {
+        EscenarioDePruebaDePerfil.actual = EscenarioDePruebaDePerfil(nombre)
+        val contexto = InstrumentationRegistry.getInstrumentation().targetContext
+        escenario = ActivityScenario.launch(Intent(Intent.ACTION_VIEW, Uri.parse(enlace)).setClass(contexto, MainActivity::class.java))
     }
 
     @After fun tearDown() {
@@ -121,6 +131,29 @@ class CrearPerfilTest {
         compose.onNodeWithTag("miPerfil.continuar").performScrollTo().performClick()
         esperarTexto("Cuenta")
         check(!hayTexto("Mi perfil"))
+    }
+
+    /**
+     * R-31 (c) · Registro con correo: el enlace abre la sesión → «Sesión iniciada» (Cuenta activada) → Atrás → sin perfil
+     * no se entra a Inicio (CA-7): vuelve el candado.
+     */
+    @Test fun cp177f_cerrarCuentaActivadaSinPerfilPideElPerfil() {
+        arrancarConEnlace("registroConCorreo", "rugbyapp://auth-callback?code=escenario")
+        esperarTexto("Crear mi perfil") // Cuenta activada
+
+        escenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        esperarTexto("¿Cómo participas?")
+    }
+
+    /** R-31 (a) · Con sesión y sin perfil llega un enlace vencido → Enlace inválido → Atrás → vuelve el candado (CA-7). */
+    @Test fun cp177g_cerrarEnlaceInvalidoSinPerfilPideElPerfil() {
+        arrancarConEnlace("sinPerfil", "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")
+        esperarEtiqueta("enlaceInvalido.correo") // R-6: solo existe en Enlace inválido
+
+        escenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        esperarTexto("¿Cómo participas?")
     }
 
     @Test fun cp177e_cerrarSesionDesdeElPerfilVuelveABienvenida() {
