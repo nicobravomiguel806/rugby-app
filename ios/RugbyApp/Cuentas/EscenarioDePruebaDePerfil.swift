@@ -7,11 +7,14 @@ import Domain
 /// Android: app/src/main/kotlin/mx/rugbyapp/app/cuentas/EscenarioDePruebaDePerfil.kt.
 ///
 /// Escenarios: `sinPerfil` (sesión, aviso aceptado, sin perfil), `conPerfil`, `sinRed` (sesión y aviso, el servidor no
-/// responde y no hay marca), `sinRedConMarca` y `avisoPendiente` (sesión sin aviso aceptado y sin perfil).
+/// responde y no hay marca), `sinRedConMarca`, `avisoPendiente` (sesión sin aviso aceptado y sin perfil) y
+/// `registroConCorreo` (R-31: sin sesión al arrancar, aviso aceptado en el formulario y sin perfil; el enlace del correo
+/// `rugbyapp://auth-callback?code=…` abre la sesión). En todos, un enlace con error es Enlace inválido.
 struct EscenarioDePruebaDePerfil {
     static let variable = "RUGBYAPP_ESCENARIO_PERFIL"
 
     let sesion: RepositorioDeSesion
+    let registro: RepositorioDeRegistro
     let consentimiento: RepositorioDeConsentimiento
     let perfil: PerfilDeEscenario
     let marca: MarcaDePerfilConfirmado
@@ -21,7 +24,9 @@ struct EscenarioDePruebaDePerfil {
         guard let nombre = entorno[Self.variable] else { return nil }
         let usuario = Sesion(usuarioId: "u-escenario", correo: "daniela@ejemplo.mx", nombre: "Daniela Pérez",
                              nombreDePila: "Daniela", apellidos: "Pérez López")
-        sesion = SesionDeEscenario(sesion: usuario)
+        let sesionDeEscenario = SesionDeEscenario(sesion: nombre == "registroConCorreo" ? nil : usuario)
+        sesion = sesionDeEscenario
+        registro = RegistroDeEscenario(sesion: sesionDeEscenario, usuario: usuario)
         consentimiento = ConsentimientoDeEscenario(aceptado: nombre != "avisoPendiente")
         let existente = Perfil(usuarioId: usuario.usuarioId, nombre: "Daniela", apellidos: "Pérez López", tipos: [.fan], rutaDeFoto: nil)
         perfil = PerfilDeEscenario(existente: nombre == "conPerfil" ? existente : nil, sinRed: nombre.hasPrefix("sinRed"))
@@ -33,12 +38,26 @@ struct EscenarioDePruebaDePerfil {
 private final class SesionDeEscenario: RepositorioDeSesion, @unchecked Sendable {
     private let candado = NSLock()
     private var guardada: Sesion?
-    init(sesion: Sesion) { guardada = sesion }
+    init(sesion: Sesion?) { guardada = sesion }
+    func abrir(_ sesion: Sesion) { candado.withLock { guardada = sesion } }
     func iniciarSesion(con credencial: CredencialNativa, nonce: String) async throws -> Sesion { throw ErrorDeAutenticacion.sinConexion }
     func iniciarSesion(correo: String, contrasena: String) async throws -> Sesion { throw ErrorDeAutenticacion.sinConexion }
     func sesionActual() async -> Sesion? { candado.withLock { guardada } }
     func borrarSesionLocal() async throws { candado.withLock { guardada = nil } }
     func revocarSesionEnServidor() async throws {}
+}
+
+/// R-31 · El canje del enlace del correo: con `code` abre la sesión del escenario; con error (o sin `code`), Enlace inválido.
+private struct RegistroDeEscenario: RepositorioDeRegistro {
+    let sesion: SesionDeEscenario
+    let usuario: Sesion
+    func registrar(_ datos: DatosDeRegistro) async throws -> ResultadoDeRegistro { .enlaceEnviado(correo: datos.correo) }
+    func reenviarVerificacion(correo: String) async throws {}
+    func confirmarCorreo(enlace: String) async throws -> Sesion {
+        guard enlace.contains("code="), !enlace.contains("error") else { throw ErrorDeRegistro.enlaceInvalido }
+        sesion.abrir(usuario)
+        return usuario
+    }
 }
 
 private final class ConsentimientoDeEscenario: RepositorioDeConsentimiento, @unchecked Sendable {

@@ -90,6 +90,41 @@ final class CrearPerfilUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Mi perfil"].exists)
     }
 
+    /// R-31 · Desliza la hoja de Cuenta hacia abajo (el gesto del sistema para cerrarla).
+    private func cerrarHojaConGesto(_ app: XCUIApplication) {
+        let arriba = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let abajo = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        arriba.press(forDuration: 0.05, thenDragTo: abajo, withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
+    /// R-31 (c) · Registro con correo: el enlace abre la sesión → «Sesión iniciada» (Cuenta activada) → cerrar la hoja
+    /// con el gesto → sin perfil no se entra a Inicio (CA-7): vuelve el candado.
+    func test_CP177f_cerrarCuentaActivadaSinPerfilPideElPerfil() {
+        let app = arrancar("registroConCorreo")
+        XCTAssertTrue(app.buttons["Cuenta"].waitForExistence(timeout: 10), "sin sesión arranca en Inicio")
+
+        app.open(URL(string: "rugbyapp://auth-callback?code=escenario")!)
+        XCTAssertTrue(app.staticTexts["activada.saludo"].waitForExistence(timeout: 15), "el enlace lleva a Cuenta activada")
+
+        cerrarHojaConGesto(app)
+
+        XCTAssertTrue(app.navigationBars["¿Cómo participas?"].waitForExistence(timeout: 10), "sin perfil no se entra (CA-7)")
+    }
+
+    /// R-31 (a) · Con sesión y sin perfil llega un enlace vencido → Enlace inválido → cerrar la hoja con el gesto → vuelve
+    /// el candado, no Inicio (CA-7).
+    func test_CP177g_cerrarEnlaceInvalidoSinPerfilPideElPerfil() {
+        let app = arrancar("sinPerfil")
+        XCTAssertTrue(app.navigationBars["¿Cómo participas?"].waitForExistence(timeout: 10))
+
+        app.open(URL(string: "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")!)
+        XCTAssertTrue(app.textFields["enlaceInvalido.correo"].waitForExistence(timeout: 15), "R-6: solo existe en Enlace inválido")
+
+        cerrarHojaConGesto(app)
+
+        XCTAssertTrue(app.navigationBars["¿Cómo participas?"].waitForExistence(timeout: 10), "sin perfil no se entra (CA-7)")
+    }
+
     func test_CP177e_cerrarSesionDesdeElPerfilVuelveABienvenida() {
         let app = arrancar("sinPerfil")
         XCTAssertTrue(app.buttons["perfil.cerrarSesion"].waitForExistence(timeout: 10))

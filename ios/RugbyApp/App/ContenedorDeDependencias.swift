@@ -52,7 +52,7 @@ final class ContenedorDeDependencias {
         )
         // H-1: el decorador borra también el estado que GoogleSignIn deja en el Keychain.
         var repositorioDeSesion: RepositorioDeSesion = RepositorioDeSesionSinRastroDeGoogle(RepositorioDeSesionSupabase(cliente: cliente))
-        self.repositorioDeRegistro = repositorioDeRegistro ?? RepositorioDeRegistroSupabase(cliente: cliente)
+        var repositorioDeRegistro: RepositorioDeRegistro = repositorioDeRegistro ?? RepositorioDeRegistroSupabase(cliente: cliente)
         var repositorioDeConsentimiento: RepositorioDeConsentimiento = RepositorioDeConsentimientoSupabase(cliente: cliente)
         // C-03 · Perfil (ADR 0012) y la marca de P-2 (solo el id del usuario, en UserDefaults).
         let perfil = RepositorioDePerfilSupabase(cliente: cliente)
@@ -64,6 +64,7 @@ final class ContenedorDeDependencias {
         // C-03 · CP-177 (UI): las pruebas de UI arrancan la app con un escenario de fakes, sin red real. Solo en Debug.
         if let escenario = EscenarioDePruebaDePerfil(entorno: ProcessInfo.processInfo.environment) {
             repositorioDeSesion = escenario.sesion
+            repositorioDeRegistro = escenario.registro // R-31 · CP-177f: el enlace del correo, sin red real
             repositorioDeConsentimiento = escenario.consentimiento
             repositorioDePerfil = escenario.perfil
             lectorDeFotoDePerfil = escenario.perfil
@@ -72,6 +73,7 @@ final class ContenedorDeDependencias {
         }
         #endif
         self.repositorioDeSesion = repositorioDeSesion
+        self.repositorioDeRegistro = repositorioDeRegistro
         self.repositorioDeConsentimiento = repositorioDeConsentimiento
         self.repositorioDePerfil = repositorioDePerfil
         self.lectorDeFotoDePerfil = lectorDeFotoDePerfil
