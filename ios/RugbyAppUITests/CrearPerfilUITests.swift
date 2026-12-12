@@ -125,6 +125,21 @@ final class CrearPerfilUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["¿Cómo participas?"].waitForExistence(timeout: 10), "sin perfil no se entra (CA-7)")
     }
 
+    /// R-37 · Con sesión, aviso pendiente y sin perfil llega un enlace vencido → Enlace inválido → cerrar la hoja con el
+    /// gesto → vuelve el aviso de privacidad (como al arrancar), no «¿Cómo participas?».
+    func test_CP177h_cerrarEnlaceInvalidoConAvisoPendientePideElAviso() {
+        let app = arrancar("avisoPendiente")
+        XCTAssertTrue(app.descendants(matching: .any)["aviso.obligatorio"].waitForExistence(timeout: 10))
+
+        app.open(URL(string: "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")!)
+        XCTAssertTrue(app.textFields["enlaceInvalido.correo"].waitForExistence(timeout: 15), "R-6: solo existe en Enlace inválido")
+
+        cerrarHojaConGesto(app)
+
+        XCTAssertTrue(app.descendants(matching: .any)["aviso.obligatorio"].waitForExistence(timeout: 10), "primero el aviso")
+        XCTAssertFalse(app.navigationBars["¿Cómo participas?"].exists)
+    }
+
     func test_CP177e_cerrarSesionDesdeElPerfilVuelveABienvenida() {
         let app = arrancar("sinPerfil")
         XCTAssertTrue(app.buttons["perfil.cerrarSesion"].waitForExistence(timeout: 10))
