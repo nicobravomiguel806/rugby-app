@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import mx.rugbyapp.app.cuentas.EscenarioDePruebaDePerfil
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,6 +155,20 @@ class CrearPerfilTest {
         escenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
         esperarTexto("¿Cómo participas?")
+    }
+
+    /**
+     * R-37 · Con sesión, aviso pendiente y sin perfil llega un enlace vencido → Enlace inválido → Atrás → vuelve el aviso
+     * de privacidad (como al arrancar), no «¿Cómo participas?».
+     */
+    @Test fun cp177h_cerrarEnlaceInvalidoConAvisoPendientePideElAviso() {
+        arrancarConEnlace("avisoPendiente", "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")
+        esperarEtiqueta("enlaceInvalido.correo") // R-6: solo existe en Enlace inválido
+
+        escenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+        esperarEtiqueta("aviso.obligatorio") // primero el aviso
+        assertFalse(hayTexto("¿Cómo participas?"))
     }
 
     @Test fun cp177e_cerrarSesionDesdeElPerfilVuelveABienvenida() {
