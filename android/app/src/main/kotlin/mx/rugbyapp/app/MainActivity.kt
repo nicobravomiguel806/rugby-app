@@ -305,9 +305,14 @@ class MainActivity : ComponentActivity() {
          * R-31 · Cada vez que la cuenta vuelve a Inicio (Atrás en Cuenta activada, Verifica tu correo, Enlace inválido o
          * cualquier otra), con sesión se pasa otra vez por el candado de CA-7. Sin sesión no hace nada; sin red y sin la
          * marca, «Necesitas conexión». Espejo de `alVolverAInicio` en iOS (al cerrarse la hoja de Cuenta).
+         * R-37 · El mismo orden que el arranque: primero el aviso (sin red no se bloquea, §3.6), luego el perfil.
          */
         suspend fun alVolverAInicio() {
-            comprobarPerfil()
+            if (aviso.hayQuePedirlo(siFalla = false)) {
+                mostrarAviso()
+            } else {
+                comprobarPerfil()
+            }
         }
         /** `cerrarHoja` (C-02, Iniciar sesión y Nueva contraseña): vuelve al Inicio provisional (§3.6). */
         suspend fun trasIniciarSesion(sesion: Sesion, desdeRegistro: Boolean, cerrarHoja: Boolean = false) {
