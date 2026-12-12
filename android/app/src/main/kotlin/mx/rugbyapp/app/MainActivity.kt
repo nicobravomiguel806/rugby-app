@@ -224,6 +224,8 @@ class MainActivity : ComponentActivity() {
         var enlaceParaNueva by remember { mutableStateOf<String?>(null) } // con el código: solo en memoria
         // C-03 · Cada vez que se pide el perfil, ViewModels nuevos (lo llenado vive solo en memoria, §3.6).
         var genPerfil by rememberSaveable { mutableIntStateOf(0) }
+        // R-31 · Última ruta ya atendida por `alVolverAInicio`. Sobrevive a la rotación y a la recreación.
+        var rutaAtendida by rememberSaveable { mutableStateOf<String?>(null) }
         val alcance = rememberCoroutineScope()
 
         val inicioDeSesion: IniciarSesionViewModel = viewModel(
@@ -299,6 +301,14 @@ class MainActivity : ComponentActivity() {
             }
             return estado
         }
+        /**
+         * R-31 · Cada vez que la cuenta vuelve a Inicio (Atrás en Cuenta activada, Verifica tu correo, Enlace inválido o
+         * cualquier otra), con sesión se pasa otra vez por el candado de CA-7. Sin sesión no hace nada; sin red y sin la
+         * marca, «Necesitas conexión». Espejo de `alVolverAInicio` en iOS (al cerrarse la hoja de Cuenta).
+         */
+        suspend fun alVolverAInicio() {
+            comprobarPerfil()
+        }
         /** `cerrarHoja` (C-02, Iniciar sesión y Nueva contraseña): vuelve al Inicio provisional (§3.6). */
         suspend fun trasIniciarSesion(sesion: Sesion, desdeRegistro: Boolean, cerrarHoja: Boolean = false) {
             if (aviso.hayQuePedirlo(siFalla = true)) {
@@ -350,6 +360,17 @@ class MainActivity : ComponentActivity() {
                 } else if (!eventos.llegoUnEnlace) {
                     comprobarPerfil() // C-03 · CA-7: con sesión y aviso, sin perfil no se entra (§3.8)
                 }
+            }
+        }
+
+        // R-31 · Llegar a Inicio desde otra ruta. La ruta atendida se anota al terminar: si una rotación interrumpe la
+        // consulta, la composición nueva la repite; el destino que se restaura al recrear (o el del arranque, sin ruta
+        // anterior) no cuenta como volver a Inicio.
+        LaunchedEffect(navController) {
+            navController.currentBackStackEntryFlow.collect { entrada ->
+                val ruta = entrada.destination.route
+                if (ruta == RUTA_INICIO && rutaAtendida != null && rutaAtendida != RUTA_INICIO) alVolverAInicio()
+                rutaAtendida = ruta
             }
         }
 
