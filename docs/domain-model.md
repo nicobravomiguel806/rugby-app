@@ -65,6 +65,7 @@ Reglas de secuencia:
 - Cada evento guarda: id generado en el dispositivo, autor (lo asigna el servidor), minuto, hora del dispositivo, secuencia del dispositivo y hora del servidor.
 
 ## 4. Sincronización offline (SP-02)
+- **Qué funciona sin red (PO 2026-11-13, T-06):** solo el registro del partido (eventos) funciona sin conexión. Cuentas, registro, inicio de sesión, perfil y aviso de privacidad **requieren conexión**: sin red, la app lo dice y ofrece reintentar, sin guardar nada en el dispositivo para enviarlo después (excepción ya decidida: cerrar sesión borra la sesión local aunque no haya red, §1). Toda historia nueva responde en su Puerta 1 qué pasa sin red, con una falla del servidor, con la misma cuenta en dos dispositivos y sin configuración (`Secrets.xcconfig` / `local.properties` ausentes, como en el CI).
 - El evento se guarda primero en el dispositivo; la red nunca bloquea la captura.
 - Se envía en el orden de captura, en lotes de hasta 50 (el servidor acepta hasta 200).
 - Reenviar es seguro: el servidor ignora ids que ya tiene.
