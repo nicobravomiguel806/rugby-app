@@ -2,6 +2,9 @@ package mx.rugbyapp.app.cuentas
 
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
 import kotlinx.coroutines.delay
 import mx.rugbyapp.app.BuildConfig
 import mx.rugbyapp.domain.cuentas.CredencialNativa
@@ -61,7 +64,13 @@ class EscenarioDePruebaDePerfil(nombre: String) {
                 try {
                     metodo.invoke(destino, *(argumentos ?: emptyArray()))
                 } catch (e: InvocationTargetException) {
-                    throw e.targetException
+                    // R-31 · Un `suspend` que lanza antes de suspender (p. ej. el canje real de un enlace con error) no
+                    // puede relanzarse aquí: el proxy envolvería la excepción en UndeclaredThrowableException. Se
+                    // entrega por la continuación, como si hubiera suspendido.
+                    val continuacion = argumentos?.lastOrNull() as? Continuation<*> ?: throw e.targetException
+                    @Suppress("UNCHECKED_CAST")
+                    (continuacion as Continuation<Any?>).intercepted().resumeWith(Result.failure(e.targetException))
+                    COROUTINE_SUSPENDED
                 }
             } as T
         }
