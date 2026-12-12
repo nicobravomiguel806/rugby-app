@@ -324,6 +324,13 @@ final class NavegacionDeCuenta {
         return estado
     }
 
+    /// R-31 · Cada vez que la cuenta vuelve a Inicio (se cierra la hoja: Cuenta activada, Verifica tu correo, Enlace
+    /// inválido o cualquier otra), con sesión se pasa otra vez por el candado de CA-7. Sin sesión no hace nada; sin red y
+    /// sin la marca, «Necesitas conexión». Espejo de `alVolverAInicio` en Android (al volver a la ruta de Inicio).
+    func alVolverAInicio() async {
+        await comprobarPerfil()
+    }
+
     /// «Crear mi perfil» en Cuenta activada (C-01) sigue el mismo camino que después del aviso.
     func crearMiPerfil() async {
         if await comprobarPerfil() == .listo { cerrarHoja() }

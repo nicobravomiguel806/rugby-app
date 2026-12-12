@@ -32,7 +32,10 @@ struct RugbyAppApp: App {
                         .padding()
                 }
                 .sheet(isPresented: Binding(get: { presentarCuenta }, set: { navegacion.mostrarCuenta = $0 }),
-                       onDismiss: { hojaEnPantalla = false }) {
+                       onDismiss: {
+                           hojaEnPantalla = false
+                           Task { await navegacion.alVolverAInicio() } // R-31 · CA-7: sin perfil no se entra a Inicio
+                       }) {
                     HojaDeCuenta(navegacion: navegacion)
                         .onAppear {
                             hojaEnPantalla = true
