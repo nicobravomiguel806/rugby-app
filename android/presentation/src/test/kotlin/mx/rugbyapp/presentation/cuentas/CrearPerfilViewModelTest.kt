@@ -9,6 +9,8 @@ import mx.rugbyapp.domain.cuentas.CrearPerfilUseCase
 import mx.rugbyapp.domain.cuentas.DatosDePerfilPrecargados
 import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
+import mx.rugbyapp.domain.cuentas.FechaCivil
+import mx.rugbyapp.domain.cuentas.ObtenerEstadoDelMenorUseCase
 import mx.rugbyapp.domain.cuentas.FotoOriginal
 import mx.rugbyapp.domain.cuentas.LeerFotoDePerfilUseCase
 import mx.rugbyapp.domain.cuentas.Perfil
@@ -16,6 +18,7 @@ import mx.rugbyapp.domain.cuentas.TipoDePerfil
 import mx.rugbyapp.domain.cuentas.TipoDePerfil.ARBITRO
 import mx.rugbyapp.domain.cuentas.TipoDePerfil.FAN
 import mx.rugbyapp.domain.cuentas.TipoDePerfil.JUGADOR
+import mx.rugbyapp.domain.cuentas.TipoDePerfil.MEDICO
 import mx.rugbyapp.domain.cuentas.TipoDePerfil.PADRE
 import mx.rugbyapp.domain.cuentas.ValidadorDePerfil
 import org.junit.After
@@ -43,10 +46,14 @@ class CrearPerfilViewModelTest {
         precarga: DatosDePerfilPrecargados = DatosDePerfilPrecargados("Daniela", "Pérez", setOf(FAN), null),
         tipos: Set<TipoDePerfil> = setOf(JUGADOR, PADRE),
     ) = CrearPerfilViewModel(
-        CrearPerfilUseCase(ValidadorDePerfil(), ProcesadorFalso(), perfil, MarcaFalsa()),
+        CrearPerfilUseCase(ValidadorDePerfil(), ProcesadorFalso(), perfil, MarcaFalsa(), RelojFijo()),
         DescargarFotoDePrecargaUseCase(descargador),
         precarga,
-    ).apply { cambiarTipos(tipos) }
+        RelojFijo(),
+    ).apply {
+        cambiarTipos(tipos)
+        elegirFecha(1990, 5, 10) // C-05 · adulto
+    }
 
     @Test fun `CP-171c la precarga llena nombre apellidos y la foto de Google`() {
         val descargador = DescargadorFalso().apply { foto = FotoOriginal(FotosDePrueba.jpeg) }
@@ -92,7 +99,7 @@ class CrearPerfilViewModelTest {
         modelo.guardar()
 
         assertEquals(
-            EstadoDeCrearPerfil.Guardado(Perfil("u-1", "Daniela", "Pérez", setOf(JUGADOR, PADRE), "u-1/foto.jpg")),
+            EstadoDeCrearPerfil.Guardado(Perfil("u-1", "Daniela", "Pérez", setOf(JUGADOR, PADRE), "u-1/foto.jpg", FechaCivil(1990, 5, 10))),
             modelo.estado.value,
         )
     }
@@ -124,6 +131,73 @@ class CrearPerfilViewModelTest {
 
         assertEquals(EstadoDeCrearPerfil.Guardado(existente), modelo.estado.value)
         assertEquals(emptyList<Any>(), perfil.creados)
+    }
+
+    // C-05 · Fecha de nacimiento al crear el perfil (CP-222b, CP-230, CP-235b-c)
+
+    @Test fun `CP-222b sin fecha no se guarda y se muestra FechaObligatoria`() {
+        val perfil = PerfilFalso()
+        val modelo = CrearPerfilViewModel(
+            CrearPerfilUseCase(ValidadorDePerfil(), ProcesadorFalso(), perfil, MarcaFalsa(), RelojFijo()),
+            DescargarFotoDePrecargaUseCase(DescargadorFalso()),
+            DatosDePerfilPrecargados("Ana", "Ruiz", setOf(FAN), null),
+            RelojFijo(),
+        )
+
+        modelo.guardar()
+
+        assertEquals(EstadoDeCrearPerfil.Editando(listOf(ErrorDePerfil.FechaObligatoria)), modelo.estado.value)
+        assertEquals(emptyList<Any>(), perfil.creados)
+    }
+
+    @Test fun `CP-235c con menos de 13 se muestra el mensaje de C-10`() {
+        val modelo = vm(tipos = setOf(FAN))
+        modelo.elegirFecha(2014, 1, 1)
+
+        modelo.guardar()
+
+        assertTrue(modelo.esMenorDe13)
+        assertEquals("Si tienes menos de 13 años, tu mamá, papá o tutor creará tu perfil (próximamente)", TextosDePerfil.mensajeDe(ErrorDePerfil.MenorDe13))
+    }
+
+    @Test fun `CP-230 con una fecha de menor Medico se desactiva y se puede quitar`() {
+        val perfil = PerfilFalso()
+        val modelo = vm(perfil, tipos = setOf(FAN, MEDICO))
+        modelo.elegirFoto(FotosDePrueba.jpeg)
+        modelo.elegirFecha(2011, 6, 1)
+        assertFalse(modelo.medicoPermitido)
+
+        modelo.guardar()
+        assertEquals(EstadoDeCrearPerfil.Editando(listOf(ErrorDePerfil.MedicoMenorDeEdad)), modelo.estado.value)
+
+        modelo.quitarMedico()
+        modelo.guardar()
+
+        assertEquals("sin Médico", setOf(FAN), perfil.creados.first().tipos)
+        assertEquals(FechaCivil(2011, 6, 1), perfil.creados.first().fechaDeNacimiento)
+    }
+
+    @Test fun `CP-235d Mi perfil del adulto muestra Vincular a mi hijo y el del menor Vincular a mi tutor`() {
+        val adulto = MiPerfilViewModel(
+            Perfil("u-1", "Laura", "Pérez", setOf(PADRE), null, FechaCivil(1990, 5, 10)),
+            LeerFotoDePerfilUseCase(PerfilFalso()),
+            RelojFijo(),
+        )
+        val tutela = TutelaFalsa()
+        val perfilDelMenor = PerfilFalso().apply { existente = Perfil("m-1", "Mateo", "Ruiz", setOf(FAN), null, FechaCivil(2011, 6, 1)) }
+        val menor = MiPerfilViewModel(
+            perfilDelMenor.existente!!,
+            LeerFotoDePerfilUseCase(PerfilFalso()),
+            RelojFijo(),
+            ObtenerEstadoDelMenorUseCase(perfilDelMenor, tutela, RelojFijo()),
+        )
+
+        menor.cargarEstadoDelMenor()
+
+        assertEquals("Vincular a mi hijo", adulto.filaDeVincular)
+        assertEquals("Vincular a mi tutor", menor.filaDeVincular)
+        assertEquals("CP-234d", "Funcionas como Fan hasta que tu mamá, papá o tutor se vincule y te autorice", menor.avisoDelMenor)
+        assertNull(adulto.avisoDelMenor)
     }
 
     @Test fun `CP-178 Mi perfil muestra nombre tipos en orden y la foto con la sesion`() {
