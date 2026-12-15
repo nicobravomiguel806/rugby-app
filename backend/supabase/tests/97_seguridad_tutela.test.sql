@@ -280,9 +280,25 @@ begin
 end $$;
 grant execute on function tests.sonda(text) to authenticated;
 set role authenticated;
+reset role;
+
+-- ── SEG-9 · H-3 (P-10, §3.4): el menor solo ve el nombre de su tutor, no su fila ────────────────────────────────
+set role authenticated;
 select tests.como('00000000-0000-0000-0000-000000000202');
-select tests.sonda('H-3 fecha del tutor 201 que lee el menor 202 directo en profiles: '
-                   || coalesce((select birth_date::text from profiles where id = '00000000-0000-0000-0000-000000000201'), 'no la ve'));
+select tests.ok(not exists (select 1 from profiles where id = '00000000-0000-0000-0000-000000000201'),
+                'SEG-9a (H-3, P-10) El menor no lee la fila de su tutor en profiles (fecha, foto, comunidad)');
+select tests.ok(not exists (select 1 from profile_types where profile_id = '00000000-0000-0000-0000-000000000201'),
+                'SEG-9b (H-3, P-10) El menor no lee los tipos de su tutor');
+select tests.ok((select count(*) from public.mis_vinculos()
+                 where otra_persona = '00000000-0000-0000-0000-000000000201' and rol = 'menor'
+                   and nombre = 'Persona' and apellidos = 'SEG-201' and fecha_de_nacimiento is null) = 1,
+                'SEG-9c (H-3, P-10) …pero sigue viendo el nombre y apellidos de su tutor en mis_vinculos, sin la fecha');
+select tests.como('00000000-0000-0000-0000-000000000201');
+select tests.ok(exists (select 1 from profiles where id = '00000000-0000-0000-0000-000000000202')
+                and (select count(*) from public.mis_vinculos()
+                     where otra_persona = '00000000-0000-0000-0000-000000000202' and rol = 'tutor'
+                       and nombre = 'Persona' and apellidos = 'SEG-202' and fecha_de_nacimiento is not null) = 1,
+                'SEG-9d (H-3, control) El tutor sigue viendo al menor (perfil y mis_vinculos con la fecha)');
 reset role;
 
 -- ── SEG-8 · H-1 (D-6, CA-6, AT-01): el tutor aprueba la foto que vio, no la que el menor tenga en ese momento ──

@@ -596,12 +596,21 @@ begin
   return true;
 end $$;
 
--- Mis vínculos, del servidor (D-12). Nombre y apellidos según RLS de profiles (el ex tutor ya no los ve, D-9). La
--- fecha de nacimiento solo al tutor vigente, para mostrar la edad del menor.
+-- P-10, H-3: el menor solo ve el nombre y apellidos de su tutor vigente, no su fila de profiles.
+create or replace function privado.nombre_de_mi_tutor(p_tutor uuid)
+returns table (nombre text, apellidos text)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select p.first_name, p.last_name from profiles p
+  where p.id = p_tutor and privado.tutela_vigente(p_tutor, auth.uid());
+$$;
+
+-- Mis vínculos, del servidor (D-12). Nombre y apellidos según RLS de profiles (el ex tutor ya no los ve, D-9); el
+-- menor recibe los de su tutor vigente por `nombre_de_mi_tutor` (P-10). La fecha de nacimiento solo al tutor
+-- vigente, para mostrar la edad del menor.
 create or replace function public.mis_vinculos()
 returns table (otra_persona uuid, nombre text, apellidos text, fecha_de_nacimiento date, rol text, estado text)
 language sql stable security invoker set search_path = public, pg_temp as $$
-  select o.id_otro, p.first_name, p.last_name,
+  select o.id_otro, coalesce(p.first_name, t.nombre), coalesce(p.last_name, t.apellidos),
          case when o.soy_tutor and privado.tutela_vigente(g.guardian_id, g.minor_id) then p.birth_date end,
          case when o.soy_tutor then 'tutor' else 'menor' end,
          case
@@ -615,6 +624,7 @@ language sql stable security invoker set search_path = public, pg_temp as $$
   cross join lateral (select g.guardian_id = auth.uid() as soy_tutor,
                              case when g.guardian_id = auth.uid() then g.minor_id else g.guardian_id end as id_otro) o
   left join profiles p on p.id = o.id_otro
+  left join lateral privado.nombre_de_mi_tutor(case when o.soy_tutor then null else o.id_otro end) t on true
   where g.status = 'aprobada' and (g.guardian_id = auth.uid() or g.minor_id = auth.uid());
 $$;
 
@@ -639,13 +649,13 @@ language sql security invoker set search_path = public, pg_temp as $$
 $$;
 
 -- ── 6. Políticas y funciones existentes que cambian ─────────────────────────────
--- D-7, P-10: los admins de la liga solo ven adultos; el menor ve a su tutor vigente.
+-- D-7, P-10: los admins de la liga solo ven adultos; el menor no ve la fila de su tutor (solo su nombre, por
+-- `mis_vinculos`; H-3).
 create or replace function privado.puede_ver_perfil(p uuid) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
   select p = auth.uid()
       or (not privado.es_menor(p) and (select community_id from profiles where id = p) = privado.mi_comunidad())
       or privado.es_tutor_de(p)
-      or privado.tutela_vigente(p, auth.uid())
       or privado.es_staff_de(p)
       or (not privado.es_menor(p) and privado.es_admin_comunidad((select community_id from profiles where id = p)));
 $$;
@@ -711,6 +721,7 @@ revoke all on function privado.codigo_aleatorio() from public, anon;
 revoke all on function privado.generar_codigo_de_vinculo() from public, anon;
 revoke all on function privado.vincular_con_codigo(text) from public, anon;
 revoke all on function privado.aprobar_foto_del_menor(uuid, text) from public, anon;
+revoke all on function privado.nombre_de_mi_tutor(uuid) from public, anon;
 revoke all on function privado.puede_ver_perfil(uuid) from public, anon;
 revoke all on function privado.puede_ver_foto(uuid, text) from public, anon;
 revoke all on function public.crear_perfil(text, text, date, public.tipo_perfil[], text) from public, anon;
@@ -739,6 +750,7 @@ grant execute on function privado.codigo_aleatorio() to authenticated;
 grant execute on function privado.generar_codigo_de_vinculo() to authenticated;
 grant execute on function privado.vincular_con_codigo(text) to authenticated;
 grant execute on function privado.aprobar_foto_del_menor(uuid, text) to authenticated;
+grant execute on function privado.nombre_de_mi_tutor(uuid) to authenticated;
 grant execute on function privado.puede_ver_perfil(uuid) to authenticated;
 grant execute on function privado.puede_ver_foto(uuid, text) to authenticated;
 grant execute on function public.crear_perfil(text, text, date, public.tipo_perfil[], text) to authenticated;

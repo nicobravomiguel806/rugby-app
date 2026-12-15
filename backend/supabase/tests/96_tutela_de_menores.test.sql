@@ -410,9 +410,10 @@ select tests.ok((select perfil = 1 and tipos = 1 and foto = 1 and tutelas = 1 fr
 select tests.como('00000000-0000-0000-0000-000000000112');
 select tests.ok((select perfil = 1 and tipos = 1 and tutelas = 0 from vista_menor), 'C05-7f (CP-018, control) El staff de su equipo ve su perfil y tipos');
 select tests.como('00000000-0000-0000-0000-000000000102');
-select tests.ok((select count(*) from profiles where id in ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000103')) = 2
+-- H-3 (PO 2026-12-15): el nombre le llega por mis_vinculos; la fila de profiles del tutor ya no.
+select tests.ok((select count(*) from profiles where id in ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000103')) = 0
                 and (select count(*) from public.mis_vinculos() where rol = 'menor' and nombre is not null and fecha_de_nacimiento is null) = 2,
-                'C05-7g (P-10) El menor ve el nombre de sus tutores (sin su fecha)');
+                'C05-7g (P-10, H-3) El menor ve el nombre de sus tutores (sin su fecha ni su fila de profiles)');
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000104') = 0,
                 'C05-7g El menor no ve a un adulto que no es su tutor');
 
