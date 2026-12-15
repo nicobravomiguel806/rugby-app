@@ -4,13 +4,16 @@
 // - subirFoto: primero borra las fotos huérfanas de su carpeta (criterio del PO por H-2/H-10: el cupo de `avatars_alta`
 //   es de 3 objetos y una foto huérfana nunca la usa el perfil, porque todavía no existe), y después sube el JPEG ya
 //   procesado a `avatars/<uid>/<uuid>.jpg` con `upsert = false` (cada intento, un nombre nuevo).
-// - crearPerfil: RPC `crear_perfil(p_nombre, p_apellidos, p_tipos, p_foto)`. Nunca envía el usuario, la liga ni la
-//   fecha: el servidor usa `auth.uid()`. `creado = false` si el perfil ya existía (CA-9).
+// - crearPerfil: RPC `crear_perfil(p_nombre, p_apellidos, p_fecha_de_nacimiento, p_tipos, p_foto)`. Nunca envía el
+//   usuario ni la liga: el servidor usa `auth.uid()`. `creado = false` si el perfil ya existía (CA-9).
+//   C-05: la fecha de nacimiento va como «AAAA-MM-DD» (D-1); el servidor la valida otra vez (D-3, P-7).
+// - registrarFechaDeNacimiento (C-05): RPC `registrar_fecha_de_nacimiento(p_fecha)` para perfiles sin fecha. Misma
+//   fecha = sin cambio (idempotente); otra fecha ya guardada → `fecha_ya_registrada` (D-10).
 // - borrarFoto: `remove` en `avatars` (la política `avatars_baja` nunca deja borrar la foto del perfil).
 // - leer (LectorDeFotoDePerfil): descarga con la sesión, sin URL pública ni firmada (CA-6).
 // Errores: sin red → sinConexion; sin sesión → sinSesion (sin tocar la red); RLS al crear (`perfiles_alta` exige el
 // aviso vigente) → avisoNoAceptado; lo demás (incluidos `sin_tipos`, `foto_obligatoria`, `foto_invalida`, que Domain
-// ya valida) → desconocido. Nada de esto escribe tokens ni datos del perfil en logs (AT-10).
+// ya valida) → desconocido. C-05: `fecha_ya_registrada` → fechaYaRegistrada (otro dispositivo la guardó antes). Nada de esto escribe tokens ni datos del perfil en logs (AT-10).
 import Foundation
 import Auth
 import PostgREST
@@ -45,9 +48,11 @@ public final class RepositorioDePerfilSupabase: RepositorioDePerfil, LectorDeFot
         let firstName: String
         let lastName: String
         let photoPath: String?
+        let birthDate: String?
         let profileTypes: [FilaDeTipo]?
         enum CodingKeys: String, CodingKey {
-            case id, firstName = "first_name", lastName = "last_name", photoPath = "photo_path", profileTypes = "profile_types"
+            case id, firstName = "first_name", lastName = "last_name", photoPath = "photo_path", birthDate = "birth_date",
+                 profileTypes = "profile_types"
         }
     }
 
@@ -56,28 +61,38 @@ public final class RepositorioDePerfilSupabase: RepositorioDePerfil, LectorDeFot
         let firstName: String
         let lastName: String
         let photoPath: String?
+        let birthDate: String?
         let tipos: [String]
         let creado: Bool
         enum CodingKeys: String, CodingKey {
-            case id, firstName = "first_name", lastName = "last_name", photoPath = "photo_path", tipos, creado
+            case id, firstName = "first_name", lastName = "last_name", photoPath = "photo_path", birthDate = "birth_date",
+                 tipos, creado
         }
     }
 
     private struct ParametrosDeCrear: Encodable, Sendable {
         let nombre: String
         let apellidos: String
+        let fechaDeNacimiento: String?
         let tipos: [String]
         let foto: String?
         enum CodingKeys: String, CodingKey {
-            case nombre = "p_nombre", apellidos = "p_apellidos", tipos = "p_tipos", foto = "p_foto"
+            case nombre = "p_nombre", apellidos = "p_apellidos", fechaDeNacimiento = "p_fecha_de_nacimiento", tipos = "p_tipos",
+                 foto = "p_foto"
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(nombre, forKey: .nombre)
             try c.encode(apellidos, forKey: .apellidos)
+            try c.encode(fechaDeNacimiento, forKey: .fechaDeNacimiento) // `null` explícito: el servidor responde fecha_obligatoria
             try c.encode(tipos, forKey: .tipos)
             try c.encode(foto, forKey: .foto) // `null` explícito: Fan sin foto
         }
+    }
+
+    private struct ParametrosDeFecha: Encodable, Sendable {
+        let fecha: String
+        enum CodingKeys: String, CodingKey { case fecha = "p_fecha" }
     }
 
     // MARK: - RepositorioDePerfil
@@ -86,14 +101,15 @@ public final class RepositorioDePerfilSupabase: RepositorioDePerfil, LectorDeFot
         let (rest, uid) = try conSesion(rest)
         do {
             let filas: [FilaDePerfil] = try await rest.from("profiles")
-                .select("id,first_name,last_name,photo_path,profile_types(type)")
+                .select("id,first_name,last_name,photo_path,birth_date,profile_types(type)")
                 .eq("id", value: uid)
                 .limit(1)
                 .execute()
                 .value
             return filas.first.map { fila in
                 Perfil(usuarioId: fila.id.lowercased(), nombre: fila.firstName, apellidos: fila.lastName,
-                       tipos: Self.tipos(fila.profileTypes?.map(\.type) ?? []), rutaDeFoto: fila.photoPath)
+                       tipos: Self.tipos(fila.profileTypes?.map(\.type) ?? []), rutaDeFoto: fila.photoPath,
+                       fechaDeNacimiento: fila.birthDate.flatMap(FechaCivil.desdeISO))
             }
         } catch {
             throw Self.traducir(error)
@@ -123,13 +139,24 @@ public final class RepositorioDePerfilSupabase: RepositorioDePerfil, LectorDeFot
         do {
             let filas: [FilaDeCrearPerfil] = try await rest
                 .rpc("crear_perfil", params: ParametrosDeCrear(nombre: datos.nombre, apellidos: datos.apellidos,
+                                                               fechaDeNacimiento: datos.fechaDeNacimiento?.description,
                                                                tipos: tipos, foto: rutaDeFoto))
                 .execute()
                 .value
             guard let fila = filas.first else { throw ErrorDePerfil.desconocido }
             let perfil = Perfil(usuarioId: fila.id.lowercased(), nombre: fila.firstName, apellidos: fila.lastName,
-                                tipos: Self.tipos(fila.tipos), rutaDeFoto: fila.photoPath)
+                                tipos: Self.tipos(fila.tipos), rutaDeFoto: fila.photoPath,
+                                fechaDeNacimiento: fila.birthDate.flatMap(FechaCivil.desdeISO))
             return PerfilGuardado(perfil: perfil, creado: fila.creado)
+        } catch {
+            throw Self.traducir(error)
+        }
+    }
+
+    public func registrarFechaDeNacimiento(_ fecha: FechaCivil) async throws {
+        let (rest, _) = try conSesion(rest)
+        do {
+            try await rest.rpc("registrar_fecha_de_nacimiento", params: ParametrosDeFecha(fecha: fecha.description)).execute()
         } catch {
             throw Self.traducir(error)
         }
@@ -185,7 +212,10 @@ public final class RepositorioDePerfilSupabase: RepositorioDePerfil, LectorDeFot
         }
         if let error = error as? PostgrestError {
             // `perfiles_alta` exige el aviso vigente: sin él, RLS niega el alta del perfil.
-            return error.message.contains("row-level security") ? .avisoNoAceptado : .desconocido
+            if error.message.contains("row-level security") { return .avisoNoAceptado }
+            // C-05 · Otro dispositivo guardó otra fecha antes (D-10).
+            if error.message.hasPrefix("fecha_ya_registrada") { return .fechaYaRegistrada }
+            return .desconocido
         }
         if let error = error as? AuthError, case .sessionMissing = error { return .sinSesion }
         return .desconocido

@@ -33,7 +33,8 @@ final class RepositorioDePerfilSupabaseTests: XCTestCase {
         servidor.pedidos.filter { !($0.url?.path.hasPrefix("/auth/") ?? false) }
     }
 
-    private let datos = DatosDePerfilNormalizados(nombre: "Daniela", apellidos: "Pérez López", tipos: [.padre, .jugador])
+    private let datos = DatosDePerfilNormalizados(nombre: "Daniela", apellidos: "Pérez López", tipos: [.padre, .jugador],
+                                                  fechaDeNacimiento: FechaCivil(anio: 1990, mes: 5, dia: 10))
 
     // MARK: - perfilPropio
 
@@ -41,18 +42,18 @@ final class RepositorioDePerfilSupabaseTests: XCTestCase {
         let servidor = ServidorFalsoDePrueba()
         let repo = try await repositorioConSesion(servidor)
         servidor.responder = { _ in
-            (200, Data(#"[{"id":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc","first_name":"Daniela","last_name":"Pérez","photo_path":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc/x.jpg","profile_types":[{"type":"jugador"},{"type":"padre"}]}]"#.utf8))
+            (200, Data(#"[{"id":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc","first_name":"Daniela","last_name":"Pérez","photo_path":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc/x.jpg","birth_date":"1990-05-10","profile_types":[{"type":"jugador"},{"type":"padre"}]}]"#.utf8))
         }
 
         let perfil = try await repo.perfilPropio()
 
         XCTAssertEqual(perfil, Perfil(usuarioId: uid, nombre: "Daniela", apellidos: "Pérez", tipos: [.jugador, .padre],
-                                      rutaDeFoto: "\(uid)/x.jpg"))
+                                      rutaDeFoto: "\(uid)/x.jpg", fechaDeNacimiento: FechaCivil(anio: 1990, mes: 5, dia: 10)))
         let pedido = try XCTUnwrap(servidor.pedidos.last)
         XCTAssertEqual(pedido.httpMethod, "GET")
         XCTAssertEqual(pedido.url?.path, "/rest/v1/profiles")
         XCTAssertEqual(R.query(pedido, "id"), "eq.\(uid)")
-        XCTAssertEqual(R.query(pedido, "select"), "id,first_name,last_name,photo_path,profile_types(type)")
+        XCTAssertEqual(R.query(pedido, "select"), "id,first_name,last_name,photo_path,birth_date,profile_types(type)")
         XCTAssertEqual(pedido.value(forHTTPHeaderField: "Authorization"), "Bearer at-123")
     }
 
@@ -68,23 +69,25 @@ final class RepositorioDePerfilSupabaseTests: XCTestCase {
 
     // MARK: - crearPerfil
 
-    func test_CP014_crearPerfilLlamaALaRPCSinUsuarioNiLigaNiFecha() async throws {
+    func test_CP014_CP222b_crearPerfilLlamaALaRPCConLaFechaYSinUsuarioNiLiga() async throws {
         let servidor = ServidorFalsoDePrueba()
         let repo = try await repositorioConSesion(servidor)
         servidor.responder = { _ in
-            (200, Data(#"[{"id":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc","first_name":"Daniela","last_name":"Pérez López","photo_path":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc/f.jpg","tipos":["jugador","padre"],"creado":true}]"#.utf8))
+            (200, Data(#"[{"id":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc","first_name":"Daniela","last_name":"Pérez López","photo_path":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc/f.jpg","birth_date":"1990-05-10","tipos":["jugador","padre"],"creado":true}]"#.utf8))
         }
 
         let guardado = try await repo.crearPerfil(datos, rutaDeFoto: "\(uid)/f.jpg")
 
         XCTAssertEqual(guardado, PerfilGuardado(perfil: Perfil(usuarioId: uid, nombre: "Daniela", apellidos: "Pérez López",
-                                                               tipos: [.jugador, .padre], rutaDeFoto: "\(uid)/f.jpg"), creado: true))
+                                                               tipos: [.jugador, .padre], rutaDeFoto: "\(uid)/f.jpg",
+                                                               fechaDeNacimiento: FechaCivil(anio: 1990, mes: 5, dia: 10)), creado: true))
         let pedido = try XCTUnwrap(servidor.pedidos.last)
         XCTAssertEqual(pedido.httpMethod, "POST")
         XCTAssertEqual(pedido.url?.path, "/rest/v1/rpc/crear_perfil")
         XCTAssertEqual(pedido.value(forHTTPHeaderField: "Authorization"), "Bearer at-123")
         let cuerpo = R.cuerpo(pedido)
-        XCTAssertEqual(Set(cuerpo.keys), ["p_nombre", "p_apellidos", "p_tipos", "p_foto"], "sin usuario, liga ni fecha")
+        XCTAssertEqual(Set(cuerpo.keys), ["p_nombre", "p_apellidos", "p_fecha_de_nacimiento", "p_tipos", "p_foto"], "sin usuario ni liga")
+        XCTAssertEqual(cuerpo["p_fecha_de_nacimiento"] as? String, "1990-05-10", "fecha civil AAAA-MM-DD (C-05, D-1)")
         XCTAssertEqual(cuerpo["p_tipos"] as? [String], ["jugador", "padre"])
         XCTAssertEqual(cuerpo["p_foto"] as? String, "\(uid)/f.jpg")
     }
@@ -132,6 +135,43 @@ final class RepositorioDePerfilSupabaseTests: XCTestCase {
         servidor.responder = { _ in (400, Data(#"{"code":"22023","message":"foto_invalida","details":null,"hint":null}"#.utf8)) }
 
         await esperarError(.desconocido) { try await repo.crearPerfil(self.datos, rutaDeFoto: "x") }
+    }
+
+    // MARK: - Fecha de nacimiento (C-05)
+
+    func test_CP222d_registrarFechaDeNacimientoLlamaALaRPCConLaFechaCivil() async throws {
+        let servidor = ServidorFalsoDePrueba()
+        let repo = try await repositorioConSesion(servidor)
+        servidor.responder = { _ in (200, Data("true".utf8)) }
+
+        try await repo.registrarFechaDeNacimiento(FechaCivil(anio: 2011, mes: 6, dia: 1))
+
+        let pedido = try XCTUnwrap(servidor.pedidos.last)
+        XCTAssertEqual(pedido.httpMethod, "POST")
+        XCTAssertEqual(pedido.url?.path, "/rest/v1/rpc/registrar_fecha_de_nacimiento")
+        XCTAssertEqual(R.cuerpo(pedido) as? [String: String], ["p_fecha": "2011-06-01"], "sin el usuario: auth.uid()")
+    }
+
+    func test_CP222d_otraFechaYaGuardadaEsFechaYaRegistradaYSinRedSinConexion() async throws {
+        let servidor = ServidorFalsoDePrueba()
+        let repo = try await repositorioConSesion(servidor)
+        servidor.responder = { _ in (400, Data(#"{"code":"22023","message":"fecha_ya_registrada","details":null,"hint":null}"#.utf8)) }
+
+        await esperarError(.fechaYaRegistrada) { try await repo.registrarFechaDeNacimiento(FechaCivil(anio: 2011, mes: 6, dia: 1)) }
+        servidor.responder = { _ in throw URLError(.notConnectedToInternet) }
+        await esperarError(.sinConexion) { try await repo.registrarFechaDeNacimiento(FechaCivil(anio: 2011, mes: 6, dia: 1)) }
+    }
+
+    func test_CP222c_unPerfilSinFechaSeLeeConFechaNula() async throws {
+        let servidor = ServidorFalsoDePrueba()
+        let repo = try await repositorioConSesion(servidor)
+        servidor.responder = { _ in
+            (200, Data(#"[{"id":"8f2c0a4e-1b2d-4c3e-9f00-123456789abc","first_name":"Ana","last_name":"Ruiz","photo_path":null,"birth_date":null,"profile_types":[{"type":"fan"}]}]"#.utf8))
+        }
+
+        let perfil = try await repo.perfilPropio()
+
+        XCTAssertNil(perfil?.fechaDeNacimiento)
     }
 
     // MARK: - Fotos
