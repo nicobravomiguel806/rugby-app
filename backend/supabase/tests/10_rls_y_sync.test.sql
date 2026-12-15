@@ -239,3 +239,6 @@ reset role;
 
 -- C-05 · Tutela de menores: edad, fecha de nacimiento, vínculo con código y consentimiento (CP-018, CP-220d a CP-232). Mismo motivo que arriba.
 \ir 96_tutela_de_menores.test.sql
+
+-- C-05 · Pruebas del agente de seguridad (ronda 1): tutor ajeno, ex tutor, Director, foto, fecha, código y anon. Mismo motivo que arriba.
+\ir 97_seguridad_tutela.test.sql
