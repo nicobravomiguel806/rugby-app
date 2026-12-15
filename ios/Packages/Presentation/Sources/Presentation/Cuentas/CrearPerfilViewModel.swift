@@ -45,6 +45,9 @@ public final class CrearPerfilViewModel {
     /// CA-5: «Obligatoria» u «Opcional» junto a la foto.
     public var fotoEsObligatoria: Bool { ValidadorDePerfil.fotoEsObligatoria(tipos: tipos) }
 
+    /// R-1 · Lo que propone «Usar esta fecha»: hoy − 18 años con el hoy de la CDMX.
+    public var fechaPropuesta: FechaCivil { PropuestaDeFecha.desde(hoy: reloj.hoyEnMexico()) }
+
     /// C-05 · D-13: con una fecha de 13 a 17 años, Médico se quita con «Solo para mayores de 18».
     public var medicoPermitido: Bool {
         validador.medicoPermitido(fechaDeNacimiento: fechaDeNacimiento, hoy: reloj.hoyEnMexico())

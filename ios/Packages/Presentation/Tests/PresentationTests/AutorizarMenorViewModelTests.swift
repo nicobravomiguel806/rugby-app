@@ -46,6 +46,11 @@ final class PerfilDelMenorViewModelTests: XCTestCase {
         XCTAssertEqual(vm(TutelaFalsa()).edad, "15 años")
     }
 
+    /// R-1: al corregir la fecha, la propuesta sale del reloj de la CDMX inyectado.
+    func test_CP235d_laFechaPropuestaUsaElHoyDeLaCDMX() {
+        XCTAssertEqual(vm(TutelaFalsa()).fechaPropuesta, FechaCivil(anio: 2008, mes: 12, dia: 14))
+    }
+
     func test_CP232_aprobarFoto() async {
         let tutela = TutelaFalsa()
         let modelo = vm(tutela)

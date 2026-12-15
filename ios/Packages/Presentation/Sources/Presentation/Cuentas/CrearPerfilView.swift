@@ -37,6 +37,7 @@ public struct CrearPerfilView: View {
                 }
                 CampoDeFechaDeNacimiento(
                     fecha: viewModel.fechaDeNacimiento,
+                    propuesta: viewModel.fechaPropuesta,
                     error: [ErrorDePerfil.fechaObligatoria, .fechaFutura, .fechaFueraDeRango].compactMap(error).first,
                     elegir: { viewModel.elegirFecha(anio: $0, mes: $1, dia: $2) }
                 )

@@ -46,6 +46,9 @@ public final class PerfilDelMenorViewModel {
     }
     public var estado: String { TextosDeTutela.estado(menor.estado) }
 
+    /// R-1 · Lo que propone «Usar esta fecha»: hoy − 18 años con el hoy de la CDMX.
+    public var fechaPropuesta: FechaCivil { PropuestaDeFecha.desde(hoy: reloj.hoyEnMexico()) }
+
     /// P-8: si la fecha nueva lo hace adulto, la App pide confirmar antes (la tutela termina).
     public func terminaLaTutela(con fecha: FechaCivil) -> Bool {
         calculadora.etapa(nacimiento: fecha, hoy: reloj.hoyEnMexico()) == .adulto

@@ -122,6 +122,19 @@ final class CrearPerfilViewModelTests: XCTestCase {
         XCTAssertEqual(perfil.creados, [])
     }
 
+    /// R-1: la fecha propuesta sale del reloj de la CDMX inyectado.
+    func test_CP235d_laFechaPropuestaUsaElHoyDeLaCDMX() {
+        let modelo = CrearPerfilViewModel(
+            crear: CrearPerfilUseCase(validador: ValidadorDePerfil(), procesador: ProcesadorFalso(), repositorio: PerfilFalso(), marca: MarcaFalsa(),
+                                      reloj: RelojFijo()),
+            descargarPrecarga: DescargarFotoDePrecargaUseCase(descargador: DescargadorFalso()),
+            precarga: DatosDePerfilPrecargados(nombre: "Ana", apellidos: "Ruiz", tipos: [.fan], urlDeFoto: nil),
+            reloj: RelojFijo(hoy: FechaCivil(anio: 2026, mes: 12, dia: 14))
+        )
+
+        XCTAssertEqual(modelo.fechaPropuesta, FechaCivil(anio: 2008, mes: 12, dia: 14))
+    }
+
     func test_CP235c_conMenosDe13SeMuestraElMensajeDeC10() async {
         let modelo = vm(tipos: [.fan])
         modelo.elegirFecha(anio: 2014, mes: 1, dia: 1)

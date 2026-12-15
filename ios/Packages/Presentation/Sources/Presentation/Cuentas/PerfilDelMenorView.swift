@@ -35,7 +35,7 @@ public struct PerfilDelMenorView: View {
                     Button("Corregir fecha de nacimiento") { corrigiendo = true }
                         .frame(minHeight: 44).accessibilityIdentifier("menor.corregirFecha")
                     if corrigiendo {
-                        CampoDeFechaDeNacimiento(fecha: fechaNueva, error: nil, elegir: { fechaNueva = FechaCivil(anio: $0, mes: $1, dia: $2) })
+                        CampoDeFechaDeNacimiento(fecha: fechaNueva, propuesta: viewModel.fechaPropuesta, error: nil, elegir: { fechaNueva = FechaCivil(anio: $0, mes: $1, dia: $2) })
                         Button("Guardar fecha") {
                             guard let fechaNueva else { return }
                             if viewModel.terminaLaTutela(con: fechaNueva) { confirmar = true } else { guardar(fechaNueva) }

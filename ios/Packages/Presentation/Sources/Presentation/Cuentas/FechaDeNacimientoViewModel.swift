@@ -20,10 +20,15 @@ public final class FechaDeNacimientoViewModel {
     public private(set) var estado: EstadoDeFechaDeNacimiento = .editando(error: nil)
 
     private let registrar: RegistrarFechaDeNacimientoUseCase
+    private let reloj: RelojCivil
 
-    public init(registrar: RegistrarFechaDeNacimientoUseCase) {
+    public init(registrar: RegistrarFechaDeNacimientoUseCase, reloj: RelojCivil) {
         self.registrar = registrar
+        self.reloj = reloj
     }
+
+    /// R-1 · Lo que propone «Usar esta fecha»: hoy − 18 años con el hoy de la CDMX.
+    public var fechaPropuesta: FechaCivil { PropuestaDeFecha.desde(hoy: reloj.hoyEnMexico()) }
 
     /// P-7: con menos de 13 la pantalla muestra el mensaje de C-10 y la salida «Cerrar sesión».
     public var esMenorDe13: Bool { estado == .editando(error: .menorDe13) }

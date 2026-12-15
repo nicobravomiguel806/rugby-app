@@ -236,7 +236,7 @@ final class ContenedorDeDependencias {
 
     func fechaDeNacimientoViewModel() -> FechaDeNacimientoViewModel {
         FechaDeNacimientoViewModel(registrar: RegistrarFechaDeNacimientoUseCase(
-            validador: ValidadorDeFechaDeNacimiento(), repositorio: repositorioDePerfil, reloj: reloj))
+            validador: ValidadorDeFechaDeNacimiento(), repositorio: repositorioDePerfil, reloj: reloj), reloj: reloj)
     }
 
     func misVinculosViewModel(esAdulto: Bool) -> MisVinculosViewModel {

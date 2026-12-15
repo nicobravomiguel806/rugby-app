@@ -16,7 +16,7 @@ public struct FechaDeNacimientoView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(TextosDeTutela.porQueLaFecha).accessibilityIdentifier("fecha.porQue")
-                CampoDeFechaDeNacimiento(fecha: viewModel.fecha, error: errorDeLaFecha,
+                CampoDeFechaDeNacimiento(fecha: viewModel.fecha, propuesta: viewModel.fechaPropuesta, error: errorDeLaFecha,
                                          elegir: { viewModel.elegir(anio: $0, mes: $1, dia: $2) })
                 if viewModel.esMenorDe13 {
                     Text(TextosDePerfil.menorDe13).foregroundStyle(.red).accessibilityIdentifier("fecha.menorDe13")
