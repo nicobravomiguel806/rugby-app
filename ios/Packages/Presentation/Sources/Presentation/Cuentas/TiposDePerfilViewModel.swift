@@ -25,7 +25,7 @@ public final class TiposDePerfilViewModel {
 
     /// `true` si se puede pasar a los datos; si no, publica `sinTipos` (CA-2).
     public func continuar() -> Bool {
-        let sinTipos = validador.validar(DatosDePerfil(nombre: "", apellidos: "", tipos: tipos)).contains(.sinTipos)
+        let sinTipos = validador.validarTipos(tipos).contains(.sinTipos)
         error = sinTipos ? .sinTipos : nil
         return !sinTipos
     }

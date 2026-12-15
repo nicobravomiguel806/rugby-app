@@ -4,6 +4,8 @@ import Domain
 /// Espejo en Android: presentation/.../cuentas/TextosDePerfil.kt.
 enum TextosDePerfil {
     static let sinConexionAlArrancar = "Necesitas conexión para crear tu perfil"
+    /// C-05 · P-7: los menores de 13 los dará de alta su tutor en C-10.
+    static let menorDe13 = "Si tienes menos de 13 años, tu mamá, papá o tutor creará tu perfil (próximamente)"
 
     static func nombre(de tipo: TipoDePerfil) -> String {
         switch tipo {
@@ -29,6 +31,13 @@ enum TextosDePerfil {
         case .avisoNoAceptado: return "Para crear tu perfil, acepta el Aviso de Privacidad"
         case .sinSesion: return "Tu sesión terminó. Inicia sesión de nuevo"
         case .sinConexion, .desconocido: return "No pudimos crear tu perfil. Revisa tu conexión"
+        // C-05 · Fecha de nacimiento (D-1, D-3, D-13, P-7).
+        case .fechaObligatoria: return "Escribe tu fecha de nacimiento"
+        case .fechaFutura: return "La fecha de nacimiento no puede ser futura"
+        case .fechaFueraDeRango: return "Revisa la fecha de nacimiento"
+        case .menorDe13: return menorDe13
+        case .medicoMenorDeEdad: return "Médico: solo para mayores de 18"
+        case .fechaYaRegistrada: return "Tu fecha de nacimiento ya estaba registrada"
         }
     }
 }
