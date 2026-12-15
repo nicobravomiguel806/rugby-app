@@ -42,6 +42,8 @@ final class NavegacionDeCuenta {
     private(set) var vincular: VincularViewModel?
     private(set) var autorizarMenor: AutorizarMenorViewModel?
     private(set) var perfilDelMenor: PerfilDelMenorViewModel?
+    /// R-2 · Con sesión, perfil y fecha, la hoja «Cuenta» ofrece «Mi perfil» (y desde ahí Mis vínculos). Solo en memoria.
+    private(set) var perfilDeLaCuenta: Perfil?
     /// H-6 · Si en esta ejecución ya llegó un enlace del correo (solo en memoria).
     private(set) var llegoUnEnlace = false
     /// C-02 · Ronda 2+3: cuántos canjes de enlaces del correo se iniciaron en esta ejecución (uno por enlace).
@@ -129,8 +131,20 @@ final class NavegacionDeCuenta {
 
     func abrirCuenta() async {
         empiezaEnAcceso = await contenedor.obtenerSesionActual.ejecutar() != nil
+        perfilDeLaCuenta = nil
         ruta = []
         mostrarCuenta = true
+        // R-2: sin red o sin fecha no se ofrece «Mi perfil» (los gates de CA-7 y D-1 siguen igual).
+        guard empiezaEnAcceso, let perfil = try? await contenedor.obtenerPerfilPropio.ejecutar(),
+              perfil.fechaDeNacimiento != nil else { return }
+        perfilDeLaCuenta = perfil
+    }
+
+    /// R-2 · «Mi perfil» en la hoja «Cuenta».
+    func abrirMiPerfilDesdeCuenta() {
+        guard let perfil = perfilDeLaCuenta else { return }
+        miPerfil = contenedor.miPerfilViewModel(perfil: perfil)
+        ruta.append(.miPerfil)
     }
 
     // MARK: - Bienvenida e Iniciar sesión
@@ -489,6 +503,7 @@ final class NavegacionDeCuenta {
         nuevaContrasena = contenedor.nuevaContrasenaViewModel()
         aviso.reiniciar()
         olvidarPerfil()
+        perfilDeLaCuenta = nil
         empiezaEnAcceso = false
         ruta = []
     }

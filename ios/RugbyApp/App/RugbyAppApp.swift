@@ -123,7 +123,16 @@ private struct HojaDeCuenta: View {
 
     @ViewBuilder private var raiz: some View {
         if navegacion.empiezaEnAcceso {
-            AccesoView(viewModel: navegacion.acceso)
+            VStack(spacing: 0) {
+                AccesoView(viewModel: navegacion.acceso)
+                // R-2 (PO 2026-12-15): con sesión, perfil y fecha, «Mi perfil» (y desde ahí Mis vínculos).
+                if navegacion.perfilDeLaCuenta != nil {
+                    Button("Mi perfil") { navegacion.abrirMiPerfilDesdeCuenta() }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44) // RNF-08
+                        .accessibilityIdentifier("acceso.miPerfil")
+                }
+            }
         } else {
             BienvenidaView(
                 crearCuenta: { navegacion.ruta.append(.registro) },
