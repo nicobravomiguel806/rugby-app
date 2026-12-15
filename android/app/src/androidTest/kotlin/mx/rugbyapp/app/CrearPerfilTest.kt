@@ -124,6 +124,7 @@ class CrearPerfilTest {
         compose.onNodeWithTag("tipos.continuar").performScrollTo().performClick()
         esperarTexto("Foto · Opcional")
 
+        compose.onNodeWithTag("fecha.usar").performScrollTo().performClick() // C-05 · D-1: la fecha es obligatoria
         compose.onNodeWithTag("perfil.guardar").performScrollTo().performClick()
 
         esperarTexto("Mi perfil")

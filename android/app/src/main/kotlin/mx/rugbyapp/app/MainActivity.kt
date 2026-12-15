@@ -50,6 +50,36 @@ import mx.rugbyapp.domain.cuentas.ConfirmarCorreoUseCase
 import mx.rugbyapp.domain.cuentas.ConfirmarRecuperacionDeContrasenaUseCase
 import mx.rugbyapp.domain.cuentas.ConsultarAvisoAceptadoUseCase
 import mx.rugbyapp.domain.cuentas.CrearPerfilUseCase
+import mx.rugbyapp.domain.cuentas.AprobarFotoDelMenorUseCase
+import mx.rugbyapp.domain.cuentas.AutorizarMenorUseCase
+import mx.rugbyapp.domain.cuentas.CorregirFechaDelMenorUseCase
+import mx.rugbyapp.domain.cuentas.EstadoDeLaFecha
+import mx.rugbyapp.domain.cuentas.EstadoDelVinculo
+import mx.rugbyapp.domain.cuentas.GenerarCodigoDeVinculoUseCase
+import mx.rugbyapp.domain.cuentas.HayQuePedirLaFechaDeNacimientoUseCase
+import mx.rugbyapp.domain.cuentas.ObtenerEstadoDelMenorUseCase
+import mx.rugbyapp.domain.cuentas.ObtenerMisVinculosUseCase
+import mx.rugbyapp.domain.cuentas.ObtenerPerfilPropioUseCase
+import mx.rugbyapp.domain.cuentas.RegistrarFechaDeNacimientoUseCase
+import mx.rugbyapp.domain.cuentas.RelojCivil
+import mx.rugbyapp.domain.cuentas.RolEnVinculo
+import mx.rugbyapp.domain.cuentas.VincularTutorUseCase
+import mx.rugbyapp.domain.cuentas.Vinculo
+import mx.rugbyapp.presentation.cuentas.AutorizarMenorScreen
+import mx.rugbyapp.presentation.cuentas.AutorizarMenorViewModel
+import mx.rugbyapp.presentation.cuentas.CodigoDeVinculoScreen
+import mx.rugbyapp.presentation.cuentas.CodigoDeVinculoViewModel
+import mx.rugbyapp.presentation.cuentas.EstadoDeAutorizarMenor
+import mx.rugbyapp.presentation.cuentas.EstadoDeFechaDeNacimiento
+import mx.rugbyapp.presentation.cuentas.EstadoDeVincular
+import mx.rugbyapp.presentation.cuentas.FechaDeNacimientoScreen
+import mx.rugbyapp.presentation.cuentas.FechaDeNacimientoViewModel
+import mx.rugbyapp.presentation.cuentas.MisVinculosScreen
+import mx.rugbyapp.presentation.cuentas.MisVinculosViewModel
+import mx.rugbyapp.presentation.cuentas.PerfilDelMenorScreen
+import mx.rugbyapp.presentation.cuentas.PerfilDelMenorViewModel
+import mx.rugbyapp.presentation.cuentas.VincularScreen
+import mx.rugbyapp.presentation.cuentas.VincularViewModel
 import mx.rugbyapp.domain.cuentas.DatosDePerfilPrecargados
 import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
 import mx.rugbyapp.domain.cuentas.EstadoDelPerfil
@@ -113,6 +143,8 @@ import mx.rugbyapp.presentation.inicio.InicioViewModel
  * `rugbyapp://recuperar-contrasena`; y el arranque serializado (PreparacionDelArranque) antes del aviso y los enlaces.
  * C-03 · Rutas `tipos_de_perfil`, `datos_de_perfil`, `mi_perfil` y `perfil_sin_conexion` (§3.8) con el candado de CA-7
  * después de aceptar el aviso, al arrancar y después de iniciar sesión. `proximamente` ya no existe.
+ * C-05 · Ruta `fecha_de_nacimiento` (candado de D-1, después del de perfil) y las de la tutela: `mis_vinculos`,
+ * `codigo_de_vinculo`, `vincular`, `autorizar_menor` y `perfil_del_menor` (§3.8).
  * Espejo en iOS: RugbyAppApp.swift y NavegacionDeCuenta.swift.
  */
 @AndroidEntryPoint
@@ -142,6 +174,18 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var precargarPerfil: PrecargarPerfilUseCase
     @Inject lateinit var descargarFotoDePrecarga: DescargarFotoDePrecargaUseCase
     @Inject lateinit var leerFotoDePerfil: LeerFotoDePerfilUseCase
+    // C-05
+    @Inject lateinit var reloj: RelojCivil
+    @Inject lateinit var hayQuePedirLaFecha: HayQuePedirLaFechaDeNacimientoUseCase
+    @Inject lateinit var registrarFecha: RegistrarFechaDeNacimientoUseCase
+    @Inject lateinit var obtenerPerfilPropio: ObtenerPerfilPropioUseCase
+    @Inject lateinit var obtenerEstadoDelMenor: ObtenerEstadoDelMenorUseCase
+    @Inject lateinit var obtenerMisVinculos: ObtenerMisVinculosUseCase
+    @Inject lateinit var generarCodigo: GenerarCodigoDeVinculoUseCase
+    @Inject lateinit var vincularTutor: VincularTutorUseCase
+    @Inject lateinit var autorizarMenor: AutorizarMenorUseCase
+    @Inject lateinit var aprobarFotoDelMenor: AprobarFotoDelMenorUseCase
+    @Inject lateinit var corregirFechaDelMenor: CorregirFechaDelMenorUseCase
 
     /**
      * H-5 · Qué estados ya atendió la navegación y la sesión de «Sesión iniciada». Es un ViewModel: sobrevive a la
@@ -224,6 +268,8 @@ class MainActivity : ComponentActivity() {
         var enlaceParaNueva by remember { mutableStateOf<String?>(null) } // con el código: solo en memoria
         // C-03 · Cada vez que se pide el perfil, ViewModels nuevos (lo llenado vive solo en memoria, §3.6).
         var genPerfil by rememberSaveable { mutableIntStateOf(0) }
+        // C-05 · Cada vez que se pide la fecha, un ViewModel nuevo.
+        var genFecha by rememberSaveable { mutableIntStateOf(0) }
         // R-31 · Última ruta ya atendida por `alVolverAInicio`. Sobrevive a la rotación y a la recreación.
         var rutaAtendida by rememberSaveable { mutableStateOf<String?>(null) }
         val alcance = rememberCoroutineScope()
@@ -259,6 +305,10 @@ class MainActivity : ComponentActivity() {
                 initializer { TiposDePerfilViewModel(eventos.precargaDelPerfil?.tipos ?: setOf(TipoDePerfil.FAN)) }
             },
         )
+        val fechaDeNacimiento: FechaDeNacimientoViewModel = viewModel(
+            key = "fecha-$genFecha",
+            factory = viewModelFactory { initializer { FechaDeNacimientoViewModel(registrarFecha) } },
+        )
         val datosDePerfil: CrearPerfilViewModel = viewModel(
             key = "perfil-$genPerfil",
             factory = viewModelFactory {
@@ -267,6 +317,7 @@ class MainActivity : ComponentActivity() {
                         crearPerfil,
                         descargarFotoDePrecarga,
                         eventos.precargaDelPerfil ?: DatosDePerfilPrecargados("", "", setOf(TipoDePerfil.FAN), null),
+                        reloj,
                     )
                 }
             },
@@ -286,12 +337,25 @@ class MainActivity : ComponentActivity() {
         /**
          * C-03 · Candado de CA-7 (P-2). Sin sesión no hace nada (`null`). Sin perfil abre «¿Cómo participas?»; sin red y
          * sin la marca, «Necesitas conexión». Con `LISTO` no navega: decide quien llama.
+         * C-05 · Con perfil, el candado de D-1: sin fecha abre «Tu fecha de nacimiento» (devuelve `HAY_QUE_CREARLO`
+         * para que quien llama no vaya a Inicio); sin red y sin la marca, «Necesitas conexión».
          */
         suspend fun comprobarPerfil(conocida: Sesion? = null): EstadoDelPerfil? {
             val sesion = conocida ?: obtenerSesionActual.ejecutar() ?: return null
             val estado = hayQueCrearElPerfil.ejecutar(sesion.usuarioId)
             when (estado) {
-                EstadoDelPerfil.LISTO -> Unit
+                EstadoDelPerfil.LISTO -> when (hayQuePedirLaFecha.ejecutar(sesion.usuarioId)) {
+                    EstadoDeLaFecha.LISTA -> Unit
+                    EstadoDeLaFecha.HAY_QUE_PEDIRLA -> {
+                        withContext(Dispatchers.Main.immediate) { genFecha++ }
+                        navController.irA(RUTA_FECHA_DE_NACIMIENTO)
+                        return EstadoDelPerfil.HAY_QUE_CREARLO
+                    }
+                    EstadoDeLaFecha.SIN_CONEXION -> {
+                        navController.irA(RUTA_PERFIL_SIN_CONEXION)
+                        return EstadoDelPerfil.SIN_CONEXION
+                    }
+                }
                 EstadoDelPerfil.HAY_QUE_CREARLO -> {
                     eventos.precargaDelPerfil = precargarPerfil.ejecutar(sesion)
                     withContext(Dispatchers.Main.immediate) { genPerfil++ }
@@ -332,7 +396,9 @@ class MainActivity : ComponentActivity() {
             generacion++
             genInicio++
             genPerfil++
+            genFecha++
             eventos.precargaDelPerfil = null
+            eventos.menorElegido = null
             aviso.reiniciar()
             navController.irA(RUTA_BIENVENIDA)
         }
@@ -495,10 +561,43 @@ class MainActivity : ComponentActivity() {
             val actual = estadoDelPerfil
             atenderUnaVez("${EventosDeCuenta.PERFIL}-$genPerfil", actual) {
                 if (actual is EstadoDeCrearPerfil.Guardado) {
-                    eventos.perfilGuardado = actual.perfil
-                    navController.irA(RUTA_MI_PERFIL)
+                    if (actual.perfil.fechaDeNacimiento == null) {
+                        // C-05 · Ya existía (otro dispositivo, antes de C-05) y no tiene fecha: D-1 la pide.
+                        withContext(Dispatchers.Main.immediate) { genFecha++ }
+                        navController.irA(RUTA_FECHA_DE_NACIMIENTO)
+                    } else {
+                        eventos.perfilGuardado = actual.perfil
+                        navController.irA(RUTA_MI_PERFIL)
+                    }
                 }
             }
+        }
+
+        // C-05 · Fecha guardada (o ya la tenía otro dispositivo): se vuelve a leer el perfil y se muestra «Mi perfil».
+        val estadoDeLaFecha by fechaDeNacimiento.estado.collectAsState()
+        LaunchedEffect(estadoDeLaFecha) {
+            val actual = estadoDeLaFecha
+            atenderUnaVez("${EventosDeCuenta.FECHA}-$genFecha", actual) {
+                if (actual == EstadoDeFechaDeNacimiento.Guardada) {
+                    val perfil = runCatching { obtenerPerfilPropio.ejecutar() }.getOrNull()
+                    if (perfil?.fechaDeNacimiento != null) {
+                        eventos.perfilGuardado = perfil
+                        withContext(Dispatchers.Main.immediate) { genPerfil++ }
+                        navController.irA(RUTA_MI_PERFIL)
+                    } else if (comprobarPerfil() == EstadoDelPerfil.LISTO) {
+                        navController.irA(RUTA_INICIO)
+                    }
+                }
+            }
+        }
+
+        /** C-05 · Un menor de «Mis vínculos»: sin autorización, «Autoriza a <nombre>»; si no, su perfil. */
+        fun abrirMenor(vinculo: Vinculo) {
+            if (vinculo.rol != RolEnVinculo.SOY_TUTOR || vinculo.estado == EstadoDelVinculo.TERMINADO) return
+            eventos.menorElegido = vinculo
+            navController.navigate(
+                if (vinculo.estado == EstadoDelVinculo.FALTA_AUTORIZACION) RUTA_AUTORIZAR_MENOR else RUTA_PERFIL_DEL_MENOR,
+            ) { launchSingleTop = true }
         }
 
         NavHost(navController = navController, startDestination = RUTA_INICIO) {
@@ -553,14 +652,89 @@ class MainActivity : ComponentActivity() {
                     cerrarSesion = { alcance.launch { cerrarSesionDesdeElPerfil() } },
                 )
             }
-            composable(RUTA_DATOS_DE_PERFIL) { CrearPerfilScreen(datosDePerfil) }
+            composable(RUTA_DATOS_DE_PERFIL) {
+                CrearPerfilScreen(datosDePerfil, cerrarSesion = { alcance.launch { cerrarSesionDesdeElPerfil() } })
+            }
+            composable(RUTA_FECHA_DE_NACIMIENTO) {
+                FechaDeNacimientoScreen(fechaDeNacimiento, cerrarSesion = { alcance.launch { cerrarSesionDesdeElPerfil() } })
+            }
             composable(RUTA_MI_PERFIL) {
                 eventos.perfilGuardado?.let { perfil ->
                     val miPerfil: MiPerfilViewModel = viewModel(
                         key = "miPerfil-$genPerfil",
-                        factory = viewModelFactory { initializer { MiPerfilViewModel(perfil, leerFotoDePerfil) } },
+                        factory = viewModelFactory {
+                            initializer { MiPerfilViewModel(perfil, leerFotoDePerfil, reloj, obtenerEstadoDelMenor) }
+                        },
                     )
-                    MiPerfilScreen(miPerfil, continuar = { alcance.launch { navController.irA(RUTA_INICIO) } })
+                    MiPerfilScreen(
+                        miPerfil,
+                        continuar = { alcance.launch { navController.irA(RUTA_INICIO) } },
+                        vincular = {
+                            miPerfil.esAdulto?.let {
+                                eventos.esAdulto = it
+                                navController.navigate(RUTA_MIS_VINCULOS) { launchSingleTop = true }
+                            }
+                        },
+                    )
+                }
+            }
+            // C-05 · Tutela (§3.8). Cada visita a una pantalla es una entrada nueva con su propio ViewModel.
+            composable(RUTA_MIS_VINCULOS) {
+                val misVinculos: MisVinculosViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { MisVinculosViewModel(obtenerMisVinculos, obtenerEstadoDelMenor, eventos.esAdulto) }
+                    },
+                )
+                MisVinculosScreen(
+                    misVinculos,
+                    tengoUnCodigo = { navController.navigate(RUTA_VINCULAR) { launchSingleTop = true } },
+                    generarCodigo = { navController.navigate(RUTA_CODIGO_DE_VINCULO) { launchSingleTop = true } },
+                    abrir = ::abrirMenor,
+                )
+            }
+            composable(RUTA_CODIGO_DE_VINCULO) {
+                val codigo: CodigoDeVinculoViewModel = viewModel(
+                    factory = viewModelFactory { initializer { CodigoDeVinculoViewModel(generarCodigo, eventos.esAdulto) } },
+                )
+                CodigoDeVinculoScreen(codigo)
+            }
+            composable(RUTA_VINCULAR) {
+                val vincular: VincularViewModel = viewModel(
+                    factory = viewModelFactory { initializer { VincularViewModel(vincularTutor) } },
+                )
+                val estado by vincular.estado.collectAsState()
+                // Después de vincular: el tutor va a autorizar al menor; el menor vuelve a «Mis vínculos».
+                LaunchedEffect(estado) {
+                    val vinculado = estado as? EstadoDeVincular.Vinculado ?: return@LaunchedEffect
+                    navController.popBackStack()
+                    val vinculo = vinculado.resultado.vinculo
+                    if (vinculo.rol == RolEnVinculo.SOY_TUTOR) abrirMenor(vinculo)
+                }
+                VincularScreen(vincular)
+            }
+            composable(RUTA_AUTORIZAR_MENOR) {
+                eventos.menorElegido?.let { menor ->
+                    val autorizar: AutorizarMenorViewModel = viewModel(
+                        factory = viewModelFactory { initializer { AutorizarMenorViewModel(menor, autorizarMenor) } },
+                    )
+                    val estado by autorizar.estado.collectAsState()
+                    LaunchedEffect(estado) {
+                        if (estado != EstadoDeAutorizarMenor.Autorizado) return@LaunchedEffect
+                        eventos.menorElegido = menor.copy(estado = EstadoDelVinculo.AUTORIZADO)
+                        navController.popBackStack()
+                        navController.navigate(RUTA_PERFIL_DEL_MENOR) { launchSingleTop = true }
+                    }
+                    AutorizarMenorScreen(autorizar, urlDelAviso = BuildConfig.AVISO_DE_PRIVACIDAD_URL)
+                }
+            }
+            composable(RUTA_PERFIL_DEL_MENOR) {
+                eventos.menorElegido?.let { menor ->
+                    val perfilDelMenor: PerfilDelMenorViewModel = viewModel(
+                        factory = viewModelFactory {
+                            initializer { PerfilDelMenorViewModel(menor, aprobarFotoDelMenor, corregirFechaDelMenor, reloj) }
+                        },
+                    )
+                    PerfilDelMenorScreen(perfilDelMenor)
                 }
             }
             composable(RUTA_PERFIL_SIN_CONEXION) {
@@ -584,6 +758,12 @@ class MainActivity : ComponentActivity() {
         const val RUTA_DATOS_DE_PERFIL = "datos_de_perfil"
         const val RUTA_MI_PERFIL = "mi_perfil"
         const val RUTA_PERFIL_SIN_CONEXION = "perfil_sin_conexion"
+        const val RUTA_FECHA_DE_NACIMIENTO = "fecha_de_nacimiento"
+        const val RUTA_MIS_VINCULOS = "mis_vinculos"
+        const val RUTA_CODIGO_DE_VINCULO = "codigo_de_vinculo"
+        const val RUTA_VINCULAR = "vincular"
+        const val RUTA_AUTORIZAR_MENOR = "autorizar_menor"
+        const val RUTA_PERFIL_DEL_MENOR = "perfil_del_menor"
         const val RUTA_INICIAR_SESION = "iniciar_sesion"
         const val RUTA_RECUPERAR = "recuperar"
         const val RUTA_NUEVA_CONTRASENA = "nueva_contrasena"
