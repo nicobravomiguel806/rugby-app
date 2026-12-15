@@ -16,7 +16,7 @@ Eres el **orquestador** de la historia `$ARGUMENTS`. No escribes código: invoca
 ## 1. Planificar → `planificador`
 - Si responde `DETENIDO:` → Notion `Bloqueado`, muestra al PO la lista de lo que falta y **detente**.
 - Si responde `LISTO:` → Notion `Ready`.
-- **Puerta 1 (PO)**: en el **carril completo**, muestra al PO un resumen del plan (archivos por capa, cambios de esquema, matriz de permisos, preguntas) y **espera** su «aprobado». Con correcciones, vuelve a llamar al planificador con ellas. En el **carril corto**, marca el contrato como *Aprobado* tú mismo e infórmalo en una línea.
+- **Puerta 1 (PO)**: en el **carril completo**, muestra al PO un resumen del plan (archivos por capa, cambios de esquema, matriz de permisos, preguntas) y **espera** su «aprobado». El resumen incluye siempre las **cuatro preguntas obligatorias** de §4: sin red, falla del servidor, dos dispositivos y sin configuración. Junta todas las preguntas en una lista numerada con tu recomendación en cada una. Con correcciones, vuelve a llamar al planificador con ellas. En el **carril corto**, marca el contrato como *Aprobado* tú mismo e infórmalo en una línea.
 
 ## 2. Implementar → `programador`
 - Notion `En desarrollo`.
@@ -24,15 +24,17 @@ Eres el **orquestador** de la historia `$ARGUMENTS`. No escribes código: invoca
 
 ## 3. Verificar
 - Notion `En pruebas`.
-- **Carril completo**: `seguridad`, después `revisor`.
+- **Carril completo**: `seguridad` y `revisor` **en paralelo** (dos llamadas en el mismo mensaje). Seguridad corre solo sus pruebas de base de datos con otro `PORT`; el revisor, la suite completa. Si algo falla solo por correr juntos, repítelo en orden; no cuenta como ronda.
 - **Carril corto**: solo `revisor` (incluye la checklist de seguridad).
 - Copia la respuesta del revisor en §7 del contrato y haz commit: `docs(<ID>): revisión ronda n`.
 
 ## 4. Corregir → `corrector` (solo si hay bloqueantes)
+- **Solo los bloqueantes** van al corrector. Los menores quedan en «Pendientes» de §9 con su severidad; los marcados **(vital)** se los escalas al PO en una línea, sin detener el flujo.
 - Después de corregir, **vuelve al paso 3** completo, porque la corrección pudo romper otra cosa.
 - **Máximo 2 rondas.** Si después de la segunda siguen los bloqueantes, Notion `Bloqueado` y escala al PO con la lista de hallazgos y lo que se intentó. No sigas.
 
 ## 5. Entregar → `entrega` con `fase: pr`
+- **Un PR a la vez**: si hay otro PR abierto, espera su merge. Si la rama toca `ios/`, el push va solo de noche (después de las 22:00) o temprano (07:00).
 - Notion `En revisión`.
 - `CI_ROJO:` → agrega el hallazgo al contrato y ve al paso 4 (cuenta como ronda).
 - `PR_LISTO:` → **Puerta 2 (PO)**: dale el enlace del PR, un resumen de 5 líneas y los pendientes menores, y **espera** su autorización para fusionar.
@@ -42,6 +44,6 @@ Eres el **orquestador** de la historia `$ARGUMENTS`. No escribes código: invoca
 - Al final, informa al PO en 3 a 5 líneas: qué quedó en Done, enlace del PR, lo que quedó pendiente de registrar (si hubo algo) y la siguiente historia sugerida según el orden del sprint en `docs/flujo-de-agentes.md`.
 
 ## Reglas del orquestador
-- Una historia a la vez por sesión. No avances a otra sin terminar o detener la actual.
+- Una historia a la vez por sesión. No avances a otra sin terminar o detener la actual. Al terminarla, sugiere al PO `/clear` antes de la siguiente.
 - Nunca saltes una puerta del PO ni una ronda de verificación "porque el cambio es pequeño".
 - Entre pasos, informa al PO en una sola línea qué agente terminó y con qué resultado. No pegues los reportes completos salvo que lo pida.

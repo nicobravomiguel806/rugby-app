@@ -19,6 +19,7 @@ jobs:
     outputs:
       backend: ${{ steps.f.outputs.backend }}
       ios: ${{ steps.f.outputs.ios }}
+      ios_domain: ${{ steps.f.outputs.ios_domain }}
       android: ${{ steps.f.outputs.android }}
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +29,8 @@ jobs:
           filters: |
             backend: ['backend/**']
             ios: ['ios/**']
+            # T-06: ios-domain corre en Linux; también cuando cambia este archivo, para probar el propio CI sin macOS.
+            ios_domain: ['ios/**', '.github/workflows/ci.yml']
             android: ['android/**']
 
   pr-convention:
@@ -71,14 +74,14 @@ jobs:
 
   ios-domain:
     needs: changes
-    if: needs.changes.outputs.ios == 'true' || github.event_name == 'push'
-    # SP-04 · H-2: macos-14 se retiró el 2 nov 2026; mismo runner y Xcode que ios-app.
-    # SP-04 · H-18 (plan B, decisión del PO 2026-11-06): macos-15 + Xcode 16.4 por falta de capacidad de macos-26.
-    runs-on: macos-15
+    if: needs.changes.outputs.ios_domain == 'true' || github.event_name == 'push'
+    # T-06 (decisión del PO 2026-11-18): Domain es Swift puro (solo Foundation), así que corre en Linux y no
+    # depende de los runners de macOS, que casi nunca hay de tarde. Swift 6.1, el mismo de Xcode 16.4 (ios-app).
+    # El nombre del job no cambia: es un check requerido de main.
+    runs-on: ubuntu-latest
+    container: swift:6.1-jammy
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode 16.4
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app
       - name: Tests de dominio iOS (CP-120 a CP-135)
         working-directory: ios/Packages/Domain
         run: swift test --enable-code-coverage

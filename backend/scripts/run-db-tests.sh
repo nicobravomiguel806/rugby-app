@@ -3,6 +3,7 @@
 # Uso local sin Docker:   ./backend/scripts/run-db-tests.sh
 # En CI se usa `supabase start` + `supabase db reset` y luego este mismo archivo de pruebas con psql.
 set -euo pipefail
+export LC_ALL=C LC_MESSAGES=C
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # `|| true`: en macOS esta ruta de Linux no existe y, con pipefail, el script terminaría en silencio.
 PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)}"
@@ -20,7 +21,8 @@ RUN_AS=""; [ "$(id -u)" = "0" ] && RUN_AS="runuser -u postgres --" && chown post
 cleanup() { $RUN_AS "$PGBIN/pg_ctl" -D "$WORK/data" stop -m fast >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 
-$RUN_AS "$PGBIN/initdb" -D "$WORK/data" -U postgres -A trust >/dev/null
+# Idioma C: con LANG=es_MX Postgres responde «permiso denegado» y las pruebas que comparan el texto del error fallan (T-06).
+$RUN_AS "$PGBIN/initdb" -D "$WORK/data" -U postgres -A trust -E UTF8 --no-locale >/dev/null
 $RUN_AS "$PGBIN/pg_ctl" -D "$WORK/data" -o "-p $PORT -k $WORK -c listen_addresses=''" -l "$WORK/log" start -w >/dev/null
 PSQL=(psql -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 

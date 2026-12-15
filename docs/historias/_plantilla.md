@@ -66,6 +66,14 @@ Texto exacto que se agregará a `docs/domain-model.md` (el programador lo pega *
 
 ## 4. Preguntas abiertas · *Planificador → PO*
 Si hay alguna, el flujo **se detiene** hasta que el PO responda aquí.
+
+**Obligatorias (T-06):** se responden siempre, con el comportamiento esperado en cada plataforma. Si `domain-model.md` §4 ya lo resuelve, se cita; si no, es pregunta para el PO.
+- [ ] **Sin red:** …
+- [ ] **Falla del servidor** (5xx, tiempo agotado, respuesta inesperada): …
+- [ ] **Dos dispositivos** con la misma cuenta: …
+- [ ] **Sin configuración** (`Secrets.xcconfig` / `local.properties` ausentes, como en el CI): …
+
+**De esta historia:**
 - [ ] P-1 …
 
 **Aprobación del PO:** ☐ pendiente · ☐ aprobado (<fecha>) · *(solo carril completo)*
@@ -93,6 +101,7 @@ Si hay alguna, el flujo **se detiene** hasta que el PO responda aquí.
 | H-1 | Bloqueante / Menor | `ruta:123` | … | test, comando o pasos | Abierto / Corregido (ronda n) / Aceptado por PO |
 
 *Bloqueante* = viola un CA, la DoD, el CLAUDE.md o el modelo de amenazas, o rompe algo existente. Lo demás es *Menor*.
+**Solo los bloqueantes van a corrección.** Los menores pasan a §9 «Pendientes» con su severidad; si uno es vital (datos de menores, seguridad o pérdida de datos), el orquestador se lo escala al PO en una línea.
 
 ## 8. Correcciones · *Corrector*
 | Ronda | Hallazgo | Prueba de regresión | Commit | Suite completa |
@@ -106,3 +115,9 @@ Si hay alguna, el flujo **se detiene** hasta que el PO responda aquí.
 - Plan de Pruebas: casos ejecutados registrados ✅ / pendiente
 - Matriz de Trazabilidad: estado y PR ✅ / pendiente
 - Docs del repo actualizados: `domain-model.md` · `threat-model.md` · ADR · spikes/README
+- **Pendientes** (menores y lo que queda para otra historia): `ID · severidad · qué · a dónde va`. El PO los revisa al final del sprint.
+
+---
+
+## Anexo · Hallazgos cerrados
+Contrato corto: cuando un hallazgo queda *Corregido* o *Aceptado por PO*, su detalle (reproducción, rojo → verde, discusión) se mueve aquí y en §6–§8 queda una línea con el ID, el estado y el commit. Ningún agente necesita leer este anexo salvo que investigue una regresión.
