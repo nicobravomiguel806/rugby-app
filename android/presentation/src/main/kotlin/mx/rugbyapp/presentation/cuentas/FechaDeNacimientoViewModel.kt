@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
 import mx.rugbyapp.domain.cuentas.FechaCivil
 import mx.rugbyapp.domain.cuentas.RegistrarFechaDeNacimientoUseCase
+import mx.rugbyapp.domain.cuentas.RelojCivil
 
 /** C-05 · Estado de «Tu fecha de nacimiento» (gate de D-1, §3.8). Espejo en iOS: Presentation/Cuentas/FechaDeNacimientoViewModel.swift. */
 sealed interface EstadoDeFechaDeNacimiento {
@@ -22,7 +23,13 @@ sealed interface EstadoDeFechaDeNacimiento {
 }
 
 /** C-05 · Sin lógica de negocio: valida y guarda con `RegistrarFechaDeNacimientoUseCase`. La fecha vive solo en memoria. */
-class FechaDeNacimientoViewModel(private val registrar: RegistrarFechaDeNacimientoUseCase) : ViewModel() {
+class FechaDeNacimientoViewModel(
+    private val registrar: RegistrarFechaDeNacimientoUseCase,
+    private val reloj: RelojCivil,
+) : ViewModel() {
+    /** R-1 · Lo que propone «Usar esta fecha»: hoy − 18 años con el hoy de la CDMX. */
+    val fechaPropuesta: FechaCivil get() = PropuestaDeFecha.desde(reloj.hoyEnMexico())
+
     private val _fecha = MutableStateFlow<FechaCivil?>(null)
     val fecha: StateFlow<FechaCivil?> = _fecha.asStateFlow()
     private val _estado = MutableStateFlow<EstadoDeFechaDeNacimiento>(EstadoDeFechaDeNacimiento.Editando())

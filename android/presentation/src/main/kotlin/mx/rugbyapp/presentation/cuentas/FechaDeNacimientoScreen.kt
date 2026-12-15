@@ -41,7 +41,7 @@ fun FechaDeNacimientoScreen(viewModel: FechaDeNacimientoViewModel, cerrarSesion:
     ) {
         Text("Tu fecha de nacimiento", style = MaterialTheme.typography.headlineMedium)
         Text(TextosDeTutela.POR_QUE_LA_FECHA, modifier = Modifier.testTag("fecha.porQue"))
-        CampoDeFechaDeNacimiento(fecha, errorDeLaFecha) { a, m, d -> viewModel.elegir(a, m, d) }
+        CampoDeFechaDeNacimiento(fecha, viewModel.fechaPropuesta, errorDeLaFecha) { a, m, d -> viewModel.elegir(a, m, d) }
         if (viewModel.esMenorDe13) {
             Text(TextosDePerfil.MENOR_DE_13, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("fecha.menorDe13"))
         }

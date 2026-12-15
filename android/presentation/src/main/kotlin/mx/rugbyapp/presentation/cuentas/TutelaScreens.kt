@@ -207,7 +207,7 @@ fun PerfilDelMenorScreen(viewModel: PerfilDelMenorViewModel, modifier: Modifier 
                 Text("Corregir fecha de nacimiento")
             }
             if (corrigiendo) {
-                CampoDeFechaDeNacimiento(fechaNueva, null) { a, m, d -> fechaNueva = FechaCivil(a, m, d) }
+                CampoDeFechaDeNacimiento(fechaNueva, viewModel.fechaPropuesta, null) { a, m, d -> fechaNueva = FechaCivil(a, m, d) }
                 Button(
                     onClick = { fechaNueva?.let { if (viewModel.terminaLaTutela(it)) confirmar = true else guardar(it) } },
                     enabled = fechaNueva != null,

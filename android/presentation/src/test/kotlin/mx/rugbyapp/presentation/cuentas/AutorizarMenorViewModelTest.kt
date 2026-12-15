@@ -76,6 +76,11 @@ class PerfilDelMenorViewModelTest {
         assertEquals("15 años", vm(TutelaFalsa()).edad)
     }
 
+    /** R-1: al corregir la fecha, la propuesta sale del reloj de la CDMX inyectado. */
+    @Test fun `CP-235d la fecha propuesta usa el hoy de la CDMX`() {
+        assertEquals(FechaCivil(2008, 12, 14), vm(TutelaFalsa()).fechaPropuesta)
+    }
+
     @Test fun `CP-232 aprobar foto`() {
         val tutela = TutelaFalsa()
         val modelo = vm(tutela)

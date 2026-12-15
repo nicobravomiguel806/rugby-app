@@ -309,7 +309,7 @@ class MainActivity : ComponentActivity() {
         )
         val fechaDeNacimiento: FechaDeNacimientoViewModel = viewModel(
             key = "fecha-$genFecha",
-            factory = viewModelFactory { initializer { FechaDeNacimientoViewModel(registrarFecha) } },
+            factory = viewModelFactory { initializer { FechaDeNacimientoViewModel(registrarFecha, reloj) } },
         )
         val datosDePerfil: CrearPerfilViewModel = viewModel(
             key = "perfil-$genPerfil",

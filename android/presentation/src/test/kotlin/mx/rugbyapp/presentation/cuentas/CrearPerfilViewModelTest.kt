@@ -150,6 +150,18 @@ class CrearPerfilViewModelTest {
         assertEquals(emptyList<Any>(), perfil.creados)
     }
 
+    /** R-1: la fecha propuesta sale del reloj de la CDMX inyectado. */
+    @Test fun `CP-235d la fecha propuesta usa el hoy de la CDMX`() {
+        val modelo = CrearPerfilViewModel(
+            CrearPerfilUseCase(ValidadorDePerfil(), ProcesadorFalso(), PerfilFalso(), MarcaFalsa(), RelojFijo()),
+            DescargarFotoDePrecargaUseCase(DescargadorFalso()),
+            DatosDePerfilPrecargados("Daniela", "Pérez", setOf(FAN), null),
+            RelojFijo(FechaCivil(2026, 12, 14)),
+        )
+
+        assertEquals(FechaCivil(2008, 12, 14), modelo.fechaPropuesta)
+    }
+
     @Test fun `CP-235c con menos de 13 se muestra el mensaje de C-10`() {
         val modelo = vm(tipos = setOf(FAN))
         modelo.elegirFecha(2014, 1, 1)

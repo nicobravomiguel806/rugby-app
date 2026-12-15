@@ -58,6 +58,9 @@ class PerfilDelMenorViewModel(
     val edad: String? get() = _menor.value.fechaDeNacimiento?.let { TextosDeTutela.edad(calculadora.edad(it, reloj.hoyEnMexico())) }
     val estado: String get() = TextosDeTutela.estadoDe(_menor.value.estado)
 
+    /** R-1 · Lo que propone «Usar esta fecha»: hoy − 18 años con el hoy de la CDMX. */
+    val fechaPropuesta: FechaCivil get() = PropuestaDeFecha.desde(reloj.hoyEnMexico())
+
     /** P-8: si la fecha nueva lo hace adulto, la App pide confirmar antes (la tutela termina). */
     fun terminaLaTutela(fecha: FechaCivil) = calculadora.etapa(fecha, reloj.hoyEnMexico()) == EtapaDeEdad.ADULTO
 

@@ -26,14 +26,25 @@ import java.time.ZoneOffset
 import mx.rugbyapp.domain.cuentas.FechaCivil
 
 /**
+ * R-1 · La fecha que propone «Usar esta fecha»: hoy − 18 años, con el «hoy» de la CDMX que da `RelojCivil` (nunca el
+ * del dispositivo). Sin 29 de febrero ese año, el 28 (ya cumplió 18).
+ */
+internal object PropuestaDeFecha {
+    fun desde(hoy: FechaCivil): FechaCivil {
+        val anio = hoy.anio - 18
+        return FechaCivil(anio, hoy.mes, minOf(hoy.dia, FechaCivil.diasDelMes(hoy.mes, anio)))
+    }
+}
+
+/**
  * C-05 · Selector de la fecha de nacimiento (D-1). Solo traduce el día del calendario que eligió la persona a
- * `FechaCivil`; la validación la hace Domain. «Usar esta fecha» toma la que propone el selector (hace 18 años).
- * Espejo en iOS: Presentation/Cuentas/CampoDeFechaDeNacimiento.swift.
+ * `FechaCivil`; la validación la hace Domain. «Usar esta fecha» toma `fechaPropuesta`, que da el ViewModel desde el
+ * reloj de la CDMX (R-1). Espejo en iOS: Presentation/Cuentas/CampoDeFechaDeNacimiento.swift.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CampoDeFechaDeNacimiento(fecha: FechaCivil?, error: String?, elegir: (Int, Int, Int) -> Unit) {
-    val propuesta = remember { LocalDate.now().minusYears(18) }
+internal fun CampoDeFechaDeNacimiento(fecha: FechaCivil?, fechaPropuesta: FechaCivil, error: String?, elegir: (Int, Int, Int) -> Unit) {
+    val propuesta = remember(fechaPropuesta) { LocalDate.of(fechaPropuesta.anio, fechaPropuesta.mes, fechaPropuesta.dia) }
     var abierto by remember { mutableStateOf(false) }
     val estado = rememberDatePickerState(
         initialSelectedDateMillis = propuesta.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),

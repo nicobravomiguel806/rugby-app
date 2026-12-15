@@ -120,6 +120,7 @@ fun CrearPerfilScreen(viewModel: CrearPerfilViewModel, modifier: Modifier = Modi
         // C-05 · Fecha de nacimiento (D-1), menos de 13 (P-7) y Médico solo para adultos (D-13).
         CampoDeFechaDeNacimiento(
             fechaDeNacimiento,
+            viewModel.fechaPropuesta,
             listOf(ErrorDePerfil.FechaObligatoria, ErrorDePerfil.FechaFutura, ErrorDePerfil.FechaFueraDeRango).firstNotNullOfOrNull(::error),
         ) { a, m, d -> viewModel.elegirFecha(a, m, d) }
         if (viewModel.esMenorDe13) {

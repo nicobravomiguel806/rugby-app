@@ -58,6 +58,9 @@ class CrearPerfilViewModel(
     private val urlDeFotoPrecargada = precarga.urlDeFoto
     private val validador = ValidadorDePerfil()
 
+    /** R-1 · Lo que propone «Usar esta fecha»: hoy − 18 años con el hoy de la CDMX. */
+    val fechaPropuesta: FechaCivil get() = PropuestaDeFecha.desde(reloj.hoyEnMexico())
+
     /** C-05 · D-13: con una fecha de 13 a 17 años, Médico se quita con «Solo para mayores de 18». */
     val medicoPermitido: Boolean get() = validador.medicoPermitido(_fechaDeNacimiento.value, reloj.hoyEnMexico())
 
