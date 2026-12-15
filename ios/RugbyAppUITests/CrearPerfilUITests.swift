@@ -79,6 +79,9 @@ final class CrearPerfilUITests: XCTestCase {
         app.buttons["tipos.continuar"].tap()
         XCTAssertTrue(app.staticTexts["perfil.foto.requisito"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["perfil.foto.requisito"].label, "Foto · Opcional")
+        // C-05 · CP-235b: la fecha de nacimiento es obligatoria; «Usar esta fecha» toma la que muestra el selector (adulto).
+        app.swipeUp()
+        app.buttons["fecha.usar"].tap()
 
         app.buttons["perfil.guardar"].tap()
 

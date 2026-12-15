@@ -9,6 +9,7 @@ import Presentation
 /// C-01: también el AvisoDePrivacidadViewModel y la URL del aviso.
 /// C-02: inicio con correo y recuperación de contraseña (sin revocaciones pendientes, ADR 0011).
 /// C-03: perfil (repositorio, marca de perfil confirmado de P-2, procesador y descargas de fotos) y sus ViewModels.
+/// C-05: tutela, reloj civil de la CDMX y los ViewModels de la fecha de nacimiento y la tutela.
 @MainActor
 final class ContenedorDeDependencias {
     /// C-02 · Tope del arranque (R-2): sin red, cerrar la recuperación abandonada no bloquea más de 10 s.
@@ -26,6 +27,9 @@ final class ContenedorDeDependencias {
     private let marcaDePerfil: MarcaDePerfilConfirmado
     private let procesadorDeFoto: ProcesadorDeFoto = ProcesadorDeFotoImageIO()
     private let descargadorDeFoto: DescargadorDeFotoDePrecarga
+    // C-05
+    private let repositorioDeTutela: RepositorioDeTutela
+    private let reloj: RelojCivil
     let accesoViewModel: AccesoViewModel
     let avisoViewModel: AvisoDePrivacidadViewModel
     /// C-01 · P-5: `nil` mientras no exista la URL pública del aviso (el enlace se muestra deshabilitado).
@@ -60,6 +64,9 @@ final class ContenedorDeDependencias {
         var lectorDeFotoDePerfil: LectorDeFotoDePerfil = perfil
         var marcaDePerfil: MarcaDePerfilConfirmado = AlmacenDeMarcaDePerfil()
         var descargadorDeFoto: DescargadorDeFotoDePrecarga = DescargadorDeFotoDeGoogle()
+        // C-05 · Tutela (ADR 0015) y el «hoy» de la CDMX (P-6).
+        var repositorioDeTutela: RepositorioDeTutela = RepositorioDeTutelaSupabase(cliente: cliente)
+        var reloj: RelojCivil = RelojCivilDelSistema()
         #if DEBUG
         // C-03 · CP-177 (UI): las pruebas de UI arrancan la app con un escenario de fakes, sin red real. Solo en Debug.
         if let escenario = EscenarioDePruebaDePerfil(entorno: ProcessInfo.processInfo.environment) {
@@ -70,6 +77,8 @@ final class ContenedorDeDependencias {
             lectorDeFotoDePerfil = escenario.perfil
             marcaDePerfil = escenario.marca
             descargadorDeFoto = escenario.descargador
+            repositorioDeTutela = escenario.tutela
+            reloj = escenario.reloj
         }
         #endif
         self.repositorioDeSesion = repositorioDeSesion
@@ -79,6 +88,8 @@ final class ContenedorDeDependencias {
         self.lectorDeFotoDePerfil = lectorDeFotoDePerfil
         self.marcaDePerfil = marcaDePerfil
         self.descargadorDeFoto = descargadorDeFoto
+        self.repositorioDeTutela = repositorioDeTutela
+        self.reloj = reloj
         self.repositorioDeRecuperacion = repositorioDeRecuperacion ?? RepositorioDeRecuperacionSupabase(cliente: cliente)
         obtenedorDeGoogle = ObtenedorDeCredencialGoogle(
             clientID: valor("GIDClientID"),
@@ -196,14 +207,63 @@ final class ContenedorDeDependencias {
     func crearPerfilViewModel(precarga: DatosDePerfilPrecargados) -> CrearPerfilViewModel {
         CrearPerfilViewModel(
             crear: CrearPerfilUseCase(validador: ValidadorDePerfil(), procesador: procesadorDeFoto,
-                                      repositorio: repositorioDePerfil, marca: marcaDePerfil),
+                                      repositorio: repositorioDePerfil, marca: marcaDePerfil, reloj: reloj),
             descargarPrecarga: DescargarFotoDePrecargaUseCase(descargador: descargadorDeFoto),
-            precarga: precarga
+            precarga: precarga,
+            reloj: reloj
         )
     }
 
     func miPerfilViewModel(perfil: Perfil) -> MiPerfilViewModel {
-        MiPerfilViewModel(perfil: perfil, leerFoto: LeerFotoDePerfilUseCase(lector: lectorDeFotoDePerfil))
+        MiPerfilViewModel(perfil: perfil, leerFoto: LeerFotoDePerfilUseCase(lector: lectorDeFotoDePerfil), reloj: reloj,
+                          obtenerEstadoDelMenor: obtenerEstadoDelMenor)
+    }
+
+    // MARK: - C-05 · Fecha de nacimiento y tutela
+
+    /// Gate de D-1, después del de perfil.
+    var hayQuePedirLaFechaDeNacimiento: HayQuePedirLaFechaDeNacimientoUseCase {
+        HayQuePedirLaFechaDeNacimientoUseCase(repositorio: repositorioDePerfil, marca: marcaDePerfil)
+    }
+
+    var obtenerPerfilPropio: ObtenerPerfilPropioUseCase {
+        ObtenerPerfilPropioUseCase(repositorio: repositorioDePerfil)
+    }
+
+    private var obtenerEstadoDelMenor: ObtenerEstadoDelMenorUseCase {
+        ObtenerEstadoDelMenorUseCase(perfil: repositorioDePerfil, tutela: repositorioDeTutela, reloj: reloj)
+    }
+
+    func fechaDeNacimientoViewModel() -> FechaDeNacimientoViewModel {
+        FechaDeNacimientoViewModel(registrar: RegistrarFechaDeNacimientoUseCase(
+            validador: ValidadorDeFechaDeNacimiento(), repositorio: repositorioDePerfil, reloj: reloj))
+    }
+
+    func misVinculosViewModel(esAdulto: Bool) -> MisVinculosViewModel {
+        MisVinculosViewModel(obtener: ObtenerMisVinculosUseCase(repositorio: repositorioDeTutela),
+                             obtenerEstadoDelMenor: obtenerEstadoDelMenor, esAdulto: esAdulto)
+    }
+
+    func codigoDeVinculoViewModel(esAdulto: Bool) -> CodigoDeVinculoViewModel {
+        CodigoDeVinculoViewModel(generar: GenerarCodigoDeVinculoUseCase(repositorio: repositorioDeTutela), esAdulto: esAdulto)
+    }
+
+    func vincularViewModel() -> VincularViewModel {
+        VincularViewModel(vincular: VincularTutorUseCase(repositorio: repositorioDeTutela))
+    }
+
+    func autorizarMenorViewModel(menor: Vinculo) -> AutorizarMenorViewModel {
+        AutorizarMenorViewModel(menor: menor, autorizar: AutorizarMenorUseCase(repositorio: repositorioDeTutela))
+    }
+
+    func perfilDelMenorViewModel(menor: Vinculo) -> PerfilDelMenorViewModel {
+        PerfilDelMenorViewModel(
+            menor: menor,
+            aprobarFoto: AprobarFotoDelMenorUseCase(repositorio: repositorioDeTutela),
+            corregirFecha: CorregirFechaDelMenorUseCase(validador: ValidadorDeFechaDeNacimiento(), repositorio: repositorioDeTutela,
+                                                        reloj: reloj),
+            reloj: reloj
+        )
     }
 
     func precargarPerfil(_ sesion: Sesion?) -> DatosDePerfilPrecargados {

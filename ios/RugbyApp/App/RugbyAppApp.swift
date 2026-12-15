@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import GoogleSignIn
 import Data
+import Domain
 import Presentation
 
 @main
@@ -114,6 +115,10 @@ private struct HojaDeCuenta: View {
         .onChange(of: navegacion.nuevaContrasena.estado) { _, estado in navegacion.cambioEnNuevaContrasena(estado) }
         .onChange(of: navegacion.enlaceInvalido.irARecuperar) { _, ir in navegacion.cambioEnEnlaceInvalido(irARecuperar: ir) }
         .onChange(of: navegacion.crearPerfil?.estado) { _, estado in navegacion.cambioEnCrearPerfil(estado) }
+        // C-05 · Fecha de nacimiento y tutela (§3.8).
+        .onChange(of: navegacion.fechaDeNacimiento?.estado) { _, estado in Task { await navegacion.cambioEnFechaDeNacimiento(estado) } }
+        .onChange(of: navegacion.vincular?.estado) { _, estado in Task { await navegacion.cambioEnVincular(estado) } }
+        .onChange(of: navegacion.autorizarMenor?.estado) { _, estado in Task { await navegacion.cambioEnAutorizarMenor(estado) } }
     }
 
     @ViewBuilder private var raiz: some View {
@@ -146,12 +151,31 @@ private struct HojaDeCuenta: View {
             }
         case .datosDePerfil:
             if let crear = navegacion.crearPerfil {
-                CrearPerfilView(viewModel: crear)
+                CrearPerfilView(viewModel: crear, cerrarSesion: { Task { await navegacion.cerrarSesionDesdeElPerfil() } })
             }
         case .miPerfil:
             if let miPerfil = navegacion.miPerfil {
-                MiPerfilView(viewModel: miPerfil) { navegacion.terminarPerfil() }
+                MiPerfilView(viewModel: miPerfil, vincular: { navegacion.abrirMisVinculos() }) { navegacion.terminarPerfil() }
             }
+        case .fechaDeNacimiento:
+            if let fecha = navegacion.fechaDeNacimiento {
+                FechaDeNacimientoView(viewModel: fecha, cerrarSesion: { Task { await navegacion.cerrarSesionDesdeElPerfil() } })
+            }
+        case .misVinculos:
+            if let vinculos = navegacion.misVinculos {
+                MisVinculosView(viewModel: vinculos, tengoUnCodigo: { navegacion.abrirVincular() },
+                                generarCodigo: { navegacion.abrirCodigoDeVinculo() }, abrir: { navegacion.abrir($0) })
+            }
+        case .codigoDeVinculo:
+            if let codigo = navegacion.codigoDeVinculo { CodigoDeVinculoView(viewModel: codigo) }
+        case .vincular:
+            if let vincular = navegacion.vincular { VincularView(viewModel: vincular) }
+        case .autorizarMenor:
+            if let autorizar = navegacion.autorizarMenor {
+                AutorizarMenorView(viewModel: autorizar, urlDelAviso: navegacion.urlDelAviso)
+            }
+        case .perfilDelMenor:
+            if let menor = navegacion.perfilDelMenor { PerfilDelMenorView(viewModel: menor) }
         case .perfilSinConexion:
             PerfilSinConexionView(reintentar: { Task { await navegacion.reintentarPerfil() } },
                                   cerrarSesion: { Task { await navegacion.cerrarSesionDesdeElPerfil() } })
