@@ -64,6 +64,15 @@ class CrearPerfilViewModel(
     /** C-05 · D-13: con una fecha de 13 a 17 años, Médico se quita con «Solo para mayores de 18». */
     val medicoPermitido: Boolean get() = validador.medicoPermitido(_fechaDeNacimiento.value, reloj.hoyEnMexico())
 
+    /**
+     * R-4 · «Médico · Solo para mayores de 18» con «Quitar Médico»: solo con una fecha elegida que da menor, o con el
+     * error `MedicoMenorDeEdad`; no mientras no hay fecha.
+     */
+    val muestraAvisoDeMedicoSoloAdultos: Boolean get() =
+        TipoDePerfil.MEDICO in _tipos.value &&
+            ((_fechaDeNacimiento.value != null && !medicoPermitido) ||
+                (_estado.value as? EstadoDeCrearPerfil.Editando)?.errores?.contains(ErrorDePerfil.MedicoMenorDeEdad) == true)
+
     /** C-05 · P-7: con menos de 13 se muestra el mensaje de C-10 y la salida «Cerrar sesión». */
     val esMenorDe13: Boolean get() = (_estado.value as? EstadoDeCrearPerfil.Editando)?.errores?.contains(ErrorDePerfil.MenorDe13) == true
 

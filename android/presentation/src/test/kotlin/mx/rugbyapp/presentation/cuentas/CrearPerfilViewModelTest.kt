@@ -189,6 +189,37 @@ class CrearPerfilViewModelTest {
         assertEquals(FechaCivil(2011, 6, 1), perfil.creados.first().fechaDeNacimiento)
     }
 
+    /** R-4: «Médico · Solo para mayores de 18» con «Quitar Médico» solo con una fecha elegida que da menor (o con el error). */
+    @Test fun `CP-230b el aviso de Medico solo aparece con una fecha de menor`() {
+        val modelo = CrearPerfilViewModel(
+            CrearPerfilUseCase(ValidadorDePerfil(), ProcesadorFalso(), PerfilFalso(), MarcaFalsa(), RelojFijo()),
+            DescargarFotoDePrecargaUseCase(DescargadorFalso()),
+            DatosDePerfilPrecargados("Ana", "Ruiz", setOf(FAN, MEDICO), null),
+            RelojFijo(),
+        )
+        assertFalse("sin fecha no hay aviso", modelo.muestraAvisoDeMedicoSoloAdultos)
+
+        modelo.elegirFecha(1990, 5, 10)
+        assertFalse("adulto", modelo.muestraAvisoDeMedicoSoloAdultos)
+
+        modelo.elegirFecha(2011, 6, 1)
+        assertTrue("menor", modelo.muestraAvisoDeMedicoSoloAdultos)
+
+        modelo.quitarMedico()
+        assertFalse("sin Médico", modelo.muestraAvisoDeMedicoSoloAdultos)
+    }
+
+    @Test fun `CP-230b con el error MedicoMenorDeEdad se muestra el aviso`() {
+        val modelo = vm(tipos = setOf(FAN, MEDICO))
+        modelo.elegirFoto(FotosDePrueba.jpeg)
+        modelo.elegirFecha(2011, 6, 1)
+
+        modelo.guardar()
+
+        assertEquals(EstadoDeCrearPerfil.Editando(listOf(ErrorDePerfil.MedicoMenorDeEdad)), modelo.estado.value)
+        assertTrue(modelo.muestraAvisoDeMedicoSoloAdultos)
+    }
+
     @Test fun `CP-235d Mi perfil del adulto muestra Vincular a mi hijo y el del menor Vincular a mi tutor`() {
         val adulto = MiPerfilViewModel(
             Perfil("u-1", "Laura", "Pérez", setOf(PADRE), null, FechaCivil(1990, 5, 10)),

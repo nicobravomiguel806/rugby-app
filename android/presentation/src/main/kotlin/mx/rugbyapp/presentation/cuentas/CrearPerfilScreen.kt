@@ -127,7 +127,8 @@ fun CrearPerfilScreen(viewModel: CrearPerfilViewModel, modifier: Modifier = Modi
             Text(TextosDePerfil.MENOR_DE_13, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("perfil.menorDe13"))
             TextButton(onClick = cerrarSesion, modifier = Modifier.testTag("perfil.menorDe13.cerrarSesion")) { Text("Cerrar sesión") }
         }
-        if (TipoDePerfil.MEDICO in tipos && (!viewModel.medicoPermitido || error(ErrorDePerfil.MedicoMenorDeEdad) != null)) {
+        // Leer `tipos` aquí mantiene la recomposición al cambiar los tipos (R-4: la regla vive en el VM).
+        if (TipoDePerfil.MEDICO in tipos && viewModel.muestraAvisoDeMedicoSoloAdultos) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Médico · Solo para mayores de 18", color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f).testTag("perfil.medico.soloAdultos"))
                 TextButton(onClick = viewModel::quitarMedico, modifier = Modifier.testTag("perfil.medico.quitar")) { Text("Quitar Médico") }
