@@ -53,6 +53,12 @@ public final class CrearPerfilViewModel {
         validador.medicoPermitido(fechaDeNacimiento: fechaDeNacimiento, hoy: reloj.hoyEnMexico())
     }
 
+    /// R-4 · «Médico · Solo para mayores de 18» con «Quitar Médico»: solo con una fecha elegida que da menor, o con el
+    /// error `medicoMenorDeEdad`; no mientras no hay fecha.
+    public var muestraAvisoDeMedicoSoloAdultos: Bool {
+        tipos.contains(.medico) && ((fechaDeNacimiento != nil && !medicoPermitido) || errores.contains(.medicoMenorDeEdad))
+    }
+
     /// C-05 · P-7: con menos de 13 se muestra el mensaje de C-10 y la salida «Cerrar sesión».
     public var esMenorDe13: Bool { errores.contains(.menorDe13) }
 

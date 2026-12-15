@@ -48,7 +48,7 @@ public struct CrearPerfilView: View {
                             .accessibilityIdentifier("perfil.menorDe13.cerrarSesion")
                     }
                 }
-                if viewModel.tipos.contains(.medico), !viewModel.medicoPermitido || error(.medicoMenorDeEdad) != nil {
+                if viewModel.muestraAvisoDeMedicoSoloAdultos {
                     HStack {
                         Text("Médico · Solo para mayores de 18").foregroundStyle(.red).accessibilityIdentifier("perfil.medico.soloAdultos")
                         Spacer()

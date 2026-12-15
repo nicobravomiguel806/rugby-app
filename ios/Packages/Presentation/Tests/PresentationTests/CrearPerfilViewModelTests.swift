@@ -162,6 +162,39 @@ final class CrearPerfilViewModelTests: XCTestCase {
         XCTAssertEqual(perfil.creados.first?.fechaDeNacimiento, FechaCivil(anio: 2011, mes: 6, dia: 1))
     }
 
+    /// R-4 · «Médico · Solo para mayores de 18» con «Quitar Médico» solo con una fecha elegida que da menor (o con el error
+    /// `medicoMenorDeEdad`), no mientras no hay fecha.
+    func test_CP230b_elAvisoDeMedicoSoloApareceConUnaFechaDeMenor() {
+        let modelo = CrearPerfilViewModel(
+            crear: CrearPerfilUseCase(validador: ValidadorDePerfil(), procesador: ProcesadorFalso(), repositorio: PerfilFalso(), marca: MarcaFalsa(),
+                                      reloj: RelojFijo()),
+            descargarPrecarga: DescargarFotoDePrecargaUseCase(descargador: DescargadorFalso()),
+            precarga: DatosDePerfilPrecargados(nombre: "Ana", apellidos: "Ruiz", tipos: [.fan, .medico], urlDeFoto: nil),
+            reloj: RelojFijo()
+        )
+        XCTAssertFalse(modelo.muestraAvisoDeMedicoSoloAdultos, "sin fecha no hay aviso")
+
+        modelo.elegirFecha(anio: 1990, mes: 5, dia: 10)
+        XCTAssertFalse(modelo.muestraAvisoDeMedicoSoloAdultos, "adulto")
+
+        modelo.elegirFecha(anio: 2011, mes: 6, dia: 1)
+        XCTAssertTrue(modelo.muestraAvisoDeMedicoSoloAdultos, "menor")
+
+        modelo.quitarMedico()
+        XCTAssertFalse(modelo.muestraAvisoDeMedicoSoloAdultos, "sin Médico")
+    }
+
+    func test_CP230b_conElErrorMedicoMenorDeEdadSeMuestraElAviso() async {
+        let modelo = vm(tipos: [.fan, .medico])
+        modelo.elegirFoto(FotosDePrueba.jpeg)
+        modelo.elegirFecha(anio: 2011, mes: 6, dia: 1)
+
+        await modelo.guardar()
+
+        XCTAssertEqual(modelo.estado, .editando(errores: [.medicoMenorDeEdad]))
+        XCTAssertTrue(modelo.muestraAvisoDeMedicoSoloAdultos)
+    }
+
     func test_CP235d_miPerfilDelAdultoMuestraVincularAMiHijoYElDelMenorVincularAMiTutor() async {
         let adulto = MiPerfilViewModel(
             perfil: Perfil(usuarioId: "u-1", nombre: "Laura", apellidos: "Pérez", tipos: [.padre], rutaDeFoto: nil,
