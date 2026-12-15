@@ -285,7 +285,7 @@ final class RepositorioDePerfilFalso: RepositorioDePerfil, @unchecked Sendable {
         let resultado: PerfilGuardado = candado.withLock {
             if let existente = guardado { return PerfilGuardado(perfil: existente, creado: false) }
             let nuevo = Perfil(usuarioId: usuarioId, nombre: datos.nombre, apellidos: datos.apellidos,
-                               tipos: datos.tipos, rutaDeFoto: rutaDeFoto)
+                               tipos: datos.tipos, rutaDeFoto: rutaDeFoto, fechaDeNacimiento: datos.fechaDeNacimiento)
             guardado = nuevo
             return PerfilGuardado(perfil: nuevo, creado: true)
         }
@@ -299,6 +299,27 @@ final class RepositorioDePerfilFalso: RepositorioDePerfil, @unchecked Sendable {
         if let errorAlBorrar { throw errorAlBorrar }
         // `avatars_baja`: la foto del perfil no se borra (0 filas, sin error).
         candado.withLock { if ruta != guardado?.rutaDeFoto { fotos.remove(ruta) } }
+    }
+
+    // C-05 · `registrar_fecha_de_nacimiento`: una sola vez; la misma fecha otra vez no cambia nada (CP-222d).
+    var errorAlRegistrarFecha: ErrorDePerfil?
+    /// Respuesta perdida: el servidor guarda la fecha, pero la llamada lanza este error.
+    var errorTrasRegistrarFecha: ErrorDePerfil?
+    private(set) var fechasRecibidas: [FechaCivil] = []
+
+    func registrarFechaDeNacimiento(_ fecha: FechaCivil) async throws {
+        bitacora.anotar("registrarFecha(\(fecha))")
+        if let errorAlRegistrarFecha { throw errorAlRegistrarFecha }
+        let error: ErrorDePerfil? = candado.withLock {
+            fechasRecibidas.append(fecha)
+            guard let actual = guardado else { return .desconocido }
+            if let ya = actual.fechaDeNacimiento { return ya == fecha ? nil : .fechaYaRegistrada }
+            guardado = Perfil(usuarioId: actual.usuarioId, nombre: actual.nombre, apellidos: actual.apellidos,
+                              tipos: actual.tipos, rutaDeFoto: actual.rutaDeFoto, fechaDeNacimiento: fecha)
+            return nil
+        }
+        if let error { throw error }
+        if let errorTrasRegistrarFecha { throw errorTrasRegistrarFecha }
     }
 }
 
