@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,11 +21,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +63,7 @@ import mx.rugbyapp.domain.cuentas.HayQuePedirLaFechaDeNacimientoUseCase
 import mx.rugbyapp.domain.cuentas.ObtenerEstadoDelMenorUseCase
 import mx.rugbyapp.domain.cuentas.ObtenerMisVinculosUseCase
 import mx.rugbyapp.domain.cuentas.ObtenerPerfilPropioUseCase
+import mx.rugbyapp.domain.cuentas.Perfil
 import mx.rugbyapp.domain.cuentas.RegistrarFechaDeNacimientoUseCase
 import mx.rugbyapp.domain.cuentas.RelojCivil
 import mx.rugbyapp.domain.cuentas.RolEnVinculo
@@ -635,7 +639,26 @@ class MainActivity : ComponentActivity() {
             composable(RUTA_ENLACE_INVALIDO) { EnlaceInvalidoScreen(enlaceInvalido) }
             composable(RUTA_REGISTRO) { RegistroScreen(registro, urlDelAviso = BuildConfig.AVISO_DE_PRIVACIDAD_URL) }
             composable(RUTA_VERIFICA) { VerificaTuCorreoScreen(registro) }
-            composable(RUTA_ACCESO) { AccesoScreen(acceso) }
+            composable(RUTA_ACCESO) {
+                // R-2 (PO 2026-12-15): con sesión, perfil y fecha, «Mi perfil» (y desde ahí Mis vínculos). Sin red o sin
+                // fecha no se ofrece (los candados de CA-7 y D-1 siguen igual).
+                val perfilDeLaCuenta by produceState<Perfil?>(null) {
+                    value = runCatching { obtenerPerfilPropio.ejecutar() }.getOrNull()?.takeIf { it.fechaDeNacimiento != null }
+                }
+                Column(Modifier.fillMaxSize()) {
+                    AccesoScreen(acceso, Modifier.weight(1f))
+                    perfilDeLaCuenta?.let { perfil ->
+                        OutlinedButton(
+                            onClick = {
+                                eventos.perfilGuardado = perfil
+                                genPerfil++
+                                navController.navigate(RUTA_MI_PERFIL) { launchSingleTop = true }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(16.dp).defaultMinSize(minHeight = 48.dp).testTag("acceso.miPerfil"),
+                        ) { Text("Mi perfil") }
+                    }
+                }
+            }
             composable(RUTA_AVISO) { AvisoDePrivacidadScreen(aviso, urlDelAviso = BuildConfig.AVISO_DE_PRIVACIDAD_URL) }
             composable(RUTA_ACTIVADA) {
                 eventos.sesionActivada?.let {

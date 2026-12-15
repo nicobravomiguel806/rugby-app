@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -85,5 +86,23 @@ class TutelaTest {
         esperarEtiqueta("miPerfil.vincular")
         compose.onNodeWithTag("miPerfil.vincular").assert(hasText("Vincular a mi tutor"))
         esperarEtiqueta("miPerfil.avisoDelMenor") // CP-234d
+    }
+
+    /** R-2 (PO 2026-12-15): con sesión, perfil y fecha, la hoja «Cuenta» lleva a «Mi perfil» y de ahí a Mis vínculos. */
+    @Test fun cp237b_conPerfilLaHojaCuentaLlevaAMiPerfilYAMisVinculos() {
+        arrancar("conPerfil")
+        esperarTexto("Cuenta")
+        compose.onNodeWithText("Cuenta").performClick()
+
+        esperarEtiqueta("acceso.miPerfil")
+        compose.onNodeWithTag("acceso.miPerfil").assert(hasText("Mi perfil"))
+        compose.onNodeWithTag("acceso.miPerfil").performClick()
+
+        esperarEtiqueta("miPerfil.vincular")
+        compose.onNodeWithTag("miPerfil.vincular").assert(hasText("Vincular a mi hijo"))
+        compose.onNodeWithTag("miPerfil.vincular").performScrollTo().performClick()
+
+        esperarEtiqueta("vinculos.generar")
+        check(hayTexto("Vincular a mi hijo"))
     }
 }
