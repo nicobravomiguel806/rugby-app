@@ -103,7 +103,7 @@ final class CrearPerfilUITests: XCTestCase {
         let app = arrancar("registroConCorreo")
         XCTAssertTrue(app.buttons["Cuenta"].waitForExistence(timeout: 10), "sin sesión arranca en Inicio")
 
-        app.open(URL(string: "rugbyapp://auth-callback?code=escenario")!)
+        app.abrirEnCalienteConElSistema(URL(string: "rugbyapp://auth-callback?code=escenario")!) // R-50
         XCTAssertTrue(app.staticTexts["activada.saludo"].waitForExistence(timeout: 15), "el enlace lleva a Cuenta activada")
 
         cerrarHojaConGesto(app)
@@ -117,7 +117,7 @@ final class CrearPerfilUITests: XCTestCase {
         let app = arrancar("sinPerfil")
         XCTAssertTrue(app.navigationBars["¿Cómo participas?"].waitForExistence(timeout: 10))
 
-        app.open(URL(string: "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")!)
+        app.abrirEnCalienteConElSistema(URL(string: "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")!) // R-50
         XCTAssertTrue(app.textFields["enlaceInvalido.correo"].waitForExistence(timeout: 15), "R-6: solo existe en Enlace inválido")
 
         cerrarHojaConGesto(app)
@@ -131,7 +131,7 @@ final class CrearPerfilUITests: XCTestCase {
         let app = arrancar("avisoPendiente")
         XCTAssertTrue(app.descendants(matching: .any)["aviso.obligatorio"].waitForExistence(timeout: 10))
 
-        app.open(URL(string: "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")!)
+        app.abrirEnCalienteConElSistema(URL(string: "rugbyapp://auth-callback?error=access_denied&error_code=otp_expired")!) // R-50
         XCTAssertTrue(app.textFields["enlaceInvalido.correo"].waitForExistence(timeout: 15), "R-6: solo existe en Enlace inválido")
 
         cerrarHojaConGesto(app)
