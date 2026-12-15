@@ -7,13 +7,17 @@ public struct Perfil: Equatable, Sendable {
     public let apellidos: String
     public let tipos: Set<TipoDePerfil>
     public let rutaDeFoto: String?
+    /// C-05 · `nil` en los perfiles creados antes de C-05: se pide al entrar (D-1).
+    public let fechaDeNacimiento: FechaCivil?
 
-    public init(usuarioId: String, nombre: String, apellidos: String, tipos: Set<TipoDePerfil>, rutaDeFoto: String?) {
+    public init(usuarioId: String, nombre: String, apellidos: String, tipos: Set<TipoDePerfil>, rutaDeFoto: String?,
+                fechaDeNacimiento: FechaCivil? = nil) {
         self.usuarioId = usuarioId
         self.nombre = nombre
         self.apellidos = apellidos
         self.tipos = tipos
         self.rutaDeFoto = rutaDeFoto
+        self.fechaDeNacimiento = fechaDeNacimiento
     }
 }
 
