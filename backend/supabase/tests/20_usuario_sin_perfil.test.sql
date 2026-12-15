@@ -38,7 +38,7 @@ insert into communities (id, name) values ('c0000000-0000-0000-0000-000000000003
 -- C-03 · Nombre y apellidos por separado. Este archivo se revierte: las invariantes diferidas del perfil no se evalúan.
 insert into profiles (id, community_id, first_name, last_name, birth_date) values
   ('00000000-0000-0000-0000-000000000013', 'c0000000-0000-0000-0000-000000000003', 'Adulto', 'SP04', date '1990-01-01'),
-  ('00000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000003', 'Menor', 'SP04', current_date - interval '12 years'),
+  ('00000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000003', 'Menor', 'SP04', (privado.hoy_en_mexico() - interval '15 years')::date),
   ('00000000-0000-0000-0000-000000000015', 'c0000000-0000-0000-0000-000000000003', 'Medico', 'SP04', date '1980-01-01'),
   ('00000000-0000-0000-0000-000000000016', 'c0000000-0000-0000-0000-000000000003', 'Tutor', 'SP04', date '1975-01-01');
 insert into profile_types values ('00000000-0000-0000-0000-000000000015', 'medico');
@@ -117,7 +117,8 @@ select public.aceptar_aviso_de_privacidad('v0-borrador', '{}');
 select tests.lanza($$insert into profiles (id, community_id, first_name, last_name)
                     values ('00000000-0000-0000-0000-000000000012', 'c0000000-0000-0000-0000-000000000003', 'Nuevo', 'Google')$$,
                    'SP04-4d2 Un usuario sin perfil no se da de alta en una liga (AT-18 b, C-03)');
-insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000012', 'Nuevo', 'Google');
+-- C-05 · D-1: el perfil nace con fecha de nacimiento.
+insert into profiles (id, first_name, last_name, birth_date) values ('00000000-0000-0000-0000-000000000012', 'Nuevo', 'Google', date '1992-03-03');
 select tests.ok(true, 'SP04-4d Un usuario sin perfil crea su propio perfil sin liga (id = auth.uid(), C-03)');
 -- La liga la pone service_role (o la afiliación aprobada de E-02 / E-03); aquí, el superusuario.
 reset role;

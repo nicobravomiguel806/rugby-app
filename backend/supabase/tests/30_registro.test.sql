@@ -188,9 +188,9 @@ select tests.ok((select community_id from profiles where id = '00000000-0000-000
                 'C01-P9 (CP-161) service_role sí cambia un community_id (control positivo)');
 
 -- ── C01-3 (CP-150 / CP-151a) ────────────────────────────────────────────────────
-select tests.ok((select count(*) from pg_tables where schemaname = 'public') = 23
+select tests.ok((select count(*) from pg_tables where schemaname = 'public') = 26
                 and (select bool_and(rowsecurity) from pg_tables where schemaname = 'public'),
-                'C01-3 (CP-150) 23 tablas en public, todas con RLS activa (incluida privacy_consents)');
+                'C01-3 (CP-150) 26 tablas en public, todas con RLS activa (incluida privacy_consents; +3 de C-05)');
 select tests.ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                  where n.nspname = 'public' and p.prosecdef) = 0,
                 'C01-3 (CP-151a) Sigue sin haber funciones SECURITY DEFINER en public (la RPC es security invoker)');
