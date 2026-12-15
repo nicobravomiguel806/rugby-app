@@ -13,6 +13,8 @@ public enum ErrorDeTutela: Error, Equatable, Sendable {
     case limiteDeTutores
     case sinFechaDeNacimiento
     case noEresTutor
+    /// D-6 · El menor cambió su foto después de que el tutor la vio: no se aprobó nada (H-1).
+    case fotoCambio
     case menorDe13
     case sinConexion
     case servidor

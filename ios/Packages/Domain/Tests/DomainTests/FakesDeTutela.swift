@@ -37,6 +37,9 @@ final class RepositorioDeTutelaFalso: RepositorioDeTutela, @unchecked Sendable {
     private(set) var fechasCorregidas: [FechaCivil] = []
     var errorAlAprobarFoto: ErrorDeTutela?
     private(set) var fotosAprobadas: [String] = []
+    /// `profiles.photo_path` de cada menor, como lo ve el tutor (H-1).
+    var rutasDeFoto: [String: String] = [:]
+    var errorAlLeerRuta: ErrorDeTutela?
 
     init(bitacora: Bitacora = Bitacora()) {
         self.bitacora = bitacora
@@ -91,10 +94,29 @@ final class RepositorioDeTutelaFalso: RepositorioDeTutela, @unchecked Sendable {
         candado.withLock { fechasCorregidas.append(fecha) }
     }
 
-    func aprobarFoto(menorId: String) async throws {
-        bitacora.anotar("aprobarFoto(\(menorId))")
+    func rutaDeFotoDelMenor(menorId: String) async throws -> String? {
+        if let errorAlLeerRuta { throw errorAlLeerRuta }
+        return candado.withLock { rutasDeFoto[menorId] }
+    }
+
+    /// Como el servidor (H-1): si se conoce la ruta actual y no es la que vio el tutor, `fotoCambio`.
+    func aprobarFoto(menorId: String, ruta: String) async throws {
+        bitacora.anotar("aprobarFoto(\(menorId),\(ruta))")
         if let errorAlAprobarFoto { throw errorAlAprobarFoto }
-        candado.withLock { fotosAprobadas.append(menorId) }
+        try candado.withLock {
+            if let actual = rutasDeFoto[menorId], actual != ruta { throw ErrorDeTutela.fotoCambio }
+            fotosAprobadas.append(menorId)
+        }
+    }
+}
+
+/// Bytes de cada ruta; una ruta desconocida falla (sin red).
+final class LectorDeFotoFalso: LectorDeFotoDePerfil, @unchecked Sendable {
+    let bytes: [String: [UInt8]]
+    init(bytes: [String: [UInt8]]) { self.bytes = bytes }
+    func leer(ruta: String) async throws -> [UInt8] {
+        guard let encontrados = bytes[ruta] else { throw ErrorDePerfil.desconocido }
+        return encontrados
     }
 }
 

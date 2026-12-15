@@ -102,7 +102,15 @@ final class TutelaFalsa: RepositorioDeTutela, @unchecked Sendable {
         return vinculos
     }
     func corregirFecha(menorId: String, fecha: FechaCivil) async throws { try await registrar("corregir") }
-    func aprobarFoto(menorId: String) async throws { try await registrar("aprobarFoto") }
+    /// `profiles.photo_path` del menor en el "servidor" (H-1). Si el menor la cambia, aprobar otra da `fotoCambio`.
+    var rutaDeFoto: String? = "m-1/a.jpg"
+    private(set) var rutasAprobadas: [String] = []
+    func rutaDeFotoDelMenor(menorId: String) async throws -> String? { rutaDeFoto }
+    func aprobarFoto(menorId: String, ruta: String) async throws {
+        try await registrar("aprobarFoto")
+        if ruta != rutaDeFoto { throw ErrorDeTutela.fotoCambio }
+        rutasAprobadas.append(ruta)
+    }
 
     static let menor = Vinculo(otraPersonaId: "m-1", nombre: "Mateo", apellidos: "Ruiz", rol: .soyTutor, estado: .faltaAutorizacion,
                                fechaDeNacimiento: FechaCivil(anio: 2011, mes: 6, dia: 1))

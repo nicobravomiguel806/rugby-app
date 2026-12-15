@@ -7,7 +7,8 @@
 // - autorizar: RPC `autorizar_menor(p_menor, p_version)` → `false` si ya estaba (idempotente, D-11).
 // - misVinculos: RPC `mis_vinculos()`; nada se guarda en el dispositivo (D-12).
 // - corregirFecha: RPC `corregir_fecha_de_nacimiento_del_menor(p_menor, p_fecha)` (D-10).
-// - aprobarFoto: RPC `aprobar_foto_del_menor(p_menor)` (D-6, P-4).
+// - rutaDeFotoDelMenor: `profiles.photo_path` del menor con la RLS de siempre (el tutor vigente lo ve; H-1).
+// - aprobarFoto: RPC `aprobar_foto_del_menor(p_menor, p_ruta)` con la ruta que vio el tutor (D-6, P-4, H-1).
 // Nunca envía el usuario de la sesión: el servidor usa `auth.uid()`. Errores: sin red → sinConexion (no llegó al
 // servidor, no gasta intentos); los mensajes del servidor se traducen por su prefijo (ADR 0009); lo demás → servidor.
 import Foundation
@@ -67,9 +68,15 @@ public final class RepositorioDeTutelaSupabase: RepositorioDeTutela, @unchecked 
         enum CodingKeys: String, CodingKey { case menor = "p_menor", fecha = "p_fecha" }
     }
 
-    private struct ParametrosDeMenor: Encodable, Sendable {
+    private struct ParametrosDeFoto: Encodable, Sendable {
         let menor: String
-        enum CodingKeys: String, CodingKey { case menor = "p_menor" }
+        let ruta: String
+        enum CodingKeys: String, CodingKey { case menor = "p_menor", ruta = "p_ruta" }
+    }
+
+    private struct FilaDeFoto: Decodable {
+        let photoPath: String?
+        enum CodingKeys: String, CodingKey { case photoPath = "photo_path" }
     }
 
     // MARK: - RepositorioDeTutela
@@ -147,10 +154,21 @@ public final class RepositorioDeTutelaSupabase: RepositorioDeTutela, @unchecked 
         }
     }
 
-    public func aprobarFoto(menorId: String) async throws {
+    public func rutaDeFotoDelMenor(menorId: String) async throws -> String? {
         let rest = try restConSesion()
         do {
-            try await rest.rpc("aprobar_foto_del_menor", params: ParametrosDeMenor(menor: menorId)).execute()
+            let filas: [FilaDeFoto] = try await rest.from("profiles").select("photo_path").eq("id", value: menorId).limit(1)
+                .execute().value
+            return filas.first?.photoPath
+        } catch {
+            throw Self.traducir(error)
+        }
+    }
+
+    public func aprobarFoto(menorId: String, ruta: String) async throws {
+        let rest = try restConSesion()
+        do {
+            try await rest.rpc("aprobar_foto_del_menor", params: ParametrosDeFoto(menor: menorId, ruta: ruta)).execute()
         } catch {
             throw Self.traducir(error)
         }
@@ -202,6 +220,7 @@ public final class RepositorioDeTutelaSupabase: RepositorioDeTutela, @unchecked 
             if mensaje.hasPrefix("no_eres_tutor") { return .noEresTutor }
             if mensaje.hasPrefix("menor_de_13") { return .menorDe13 }
             if mensaje.hasPrefix("sin_fecha") { return .sinFechaDeNacimiento }
+            if mensaje.hasPrefix("foto_cambio") { return .fotoCambio }
             return .servidor
         }
         return .servidor

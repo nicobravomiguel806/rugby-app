@@ -144,7 +144,8 @@ private final class TutelaDeEscenario: RepositorioDeTutela, @unchecked Sendable 
     func autorizar(menorId: String, versionDelAviso: String) async throws -> Bool { true }
     func misVinculos() async throws -> [Vinculo] { [] }
     func corregirFecha(menorId: String, fecha: FechaCivil) async throws {}
-    func aprobarFoto(menorId: String) async throws {}
+    func rutaDeFotoDelMenor(menorId: String) async throws -> String? { nil }
+    func aprobarFoto(menorId: String, ruta: String) async throws {}
 }
 
 private final class MarcaDeEscenario: MarcaDePerfilConfirmado, @unchecked Sendable {

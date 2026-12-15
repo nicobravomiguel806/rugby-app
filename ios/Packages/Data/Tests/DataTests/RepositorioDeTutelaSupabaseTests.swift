@@ -134,7 +134,7 @@ final class RepositorioDeTutelaSupabaseTests: XCTestCase {
         servidor.responder = { _ in (403, Data(#"{"code":"42501","message":"no_eres_tutor","details":null,"hint":null}"#.utf8)) }
 
         await esperarError(.noEresTutor) { try await repo.autorizar(menorId: self.menor, versionDelAviso: "v0-borrador") }
-        await esperarError(.noEresTutor) { try await repo.aprobarFoto(menorId: self.menor) }
+        await esperarError(.noEresTutor) { try await repo.aprobarFoto(menorId: self.menor, ruta: "\(self.menor)/a.jpg") }
     }
 
     func test_CP017_misVinculosTraduceRolEstadoYFecha() async throws {
@@ -171,16 +171,41 @@ final class RepositorioDeTutelaSupabaseTests: XCTestCase {
         await esperarError(.menorDe13) { try await repo.corregirFecha(menorId: self.menor, fecha: FechaCivil(anio: 2020, mes: 1, dia: 1)) }
     }
 
-    func test_CP232_aprobarFotoMandaSoloElMenor() async throws {
+    func test_CP232g_aprobarFotoMandaElMenorYLaRutaQueVioElTutorYTraduceFotoCambio() async throws {
         let servidor = ServidorFalsoDePrueba()
         let repo = try await repositorioConSesion(servidor)
         servidor.responder = { _ in (204, Data()) }
 
-        try await repo.aprobarFoto(menorId: menor)
+        try await repo.aprobarFoto(menorId: menor, ruta: "\(menor)/a.jpg")
 
         let pedido = try XCTUnwrap(servidor.pedidos.last)
         XCTAssertEqual(pedido.url?.path, "/rest/v1/rpc/aprobar_foto_del_menor")
-        XCTAssertEqual(R.cuerpo(pedido) as? [String: String], ["p_menor": menor])
+        XCTAssertEqual(R.cuerpo(pedido) as? [String: String], ["p_menor": menor, "p_ruta": "\(menor)/a.jpg"])
+        servidor.responder = { _ in (400, Data(#"{"code":"22023","message":"foto_cambio","details":null,"hint":null}"#.utf8)) }
+        await esperarError(.fotoCambio) { try await repo.aprobarFoto(menorId: self.menor, ruta: "\(self.menor)/a.jpg") }
+    }
+
+    func test_CP232f_rutaDeFotoDelMenorLeeProfilesConLaRLS() async throws {
+        let servidor = ServidorFalsoDePrueba()
+        let repo = try await repositorioConSesion(servidor)
+        let menor = menor
+        servidor.responder = { _ in (200, Data(#"[{"photo_path":"\#(menor)/a.jpg"}]"#.utf8)) }
+
+        let ruta = try await repo.rutaDeFotoDelMenor(menorId: menor)
+
+        XCTAssertEqual(ruta, "\(menor)/a.jpg")
+        let pedido = try XCTUnwrap(servidor.pedidos.last)
+        XCTAssertEqual(pedido.httpMethod, "GET")
+        XCTAssertEqual(pedido.url?.path, "/rest/v1/profiles")
+        let consulta = pedido.url?.query?.removingPercentEncoding ?? ""
+        XCTAssertTrue(consulta.contains("select=photo_path"), consulta)
+        XCTAssertTrue(consulta.contains("id=eq.\(menor)"), consulta)
+        servidor.responder = { _ in (200, Data(#"[{"photo_path":null}]"#.utf8)) }
+        let sinFoto = try await repo.rutaDeFotoDelMenor(menorId: menor)
+        XCTAssertNil(sinFoto)
+        servidor.responder = { _ in (200, Data("[]".utf8)) }
+        let noLoVe = try await repo.rutaDeFotoDelMenor(menorId: menor)
+        XCTAssertNil(noLoVe, "si la RLS no deja ver el perfil, no hay foto")
     }
 
     // MARK: - Sin red, error del servidor y sin sesión (CP-233)

@@ -21,6 +21,7 @@ enum TextosDeTutela {
         case .limiteDeTutores: return "Este menor ya tiene 2 tutores"
         case .sinFechaDeNacimiento: return "Primero registra tu fecha de nacimiento"
         case .noEresTutor: return "Ya no eres tutor de esta persona"
+        case .fotoCambio: return "La foto cambió. Revisa la nueva antes de aprobarla"
         case .menorDe13: return "Con esa fecha tendría menos de 13 años"
         case .sinConexion: return "No pudimos completar la vinculación. Revisa tu conexión"
         case .servidor: return "Algo salió mal. Inténtalo de nuevo"

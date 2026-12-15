@@ -1,7 +1,8 @@
 import SwiftUI
+import UIKit
 import Domain
 
-/// C-05 · «Perfil del menor» (§3.8): nombre, «15 años», estado, «Aprobar foto» (P-4) y «Corregir fecha de nacimiento»
+/// C-05 · «Perfil del menor» (§3.8): nombre, «15 años», estado, la foto y «Aprobar foto» (P-4, H-1) y «Corregir fecha de nacimiento»
 /// (D-10, P-8: si con la fecha nueva cumple 18, se pide confirmar). Espejo en Android: presentation/.../cuentas/PerfilDelMenorScreen.kt.
 public struct PerfilDelMenorView: View {
     private let viewModel: PerfilDelMenorViewModel
@@ -21,8 +22,16 @@ public struct PerfilDelMenorView: View {
                 Text(viewModel.estado).accessibilityIdentifier("menor.estado")
                 mensaje
                 if viewModel.menor.estado != .terminado {
+                    // H-1: el tutor ve la foto que aprueba.
+                    if let foto = viewModel.foto, let imagen = UIImage(data: Data(foto.bytes)) {
+                        Image(uiImage: imagen).resizable().scaledToFill().frame(width: 120, height: 120).clipShape(Circle())
+                            .accessibilityLabel("Foto de \(viewModel.menor.nombre)").accessibilityIdentifier("menor.foto")
+                    } else {
+                        Text("Sin foto para aprobar").font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("menor.sinFoto")
+                    }
                     Button("Aprobar foto") { Task { await viewModel.aprobarLaFoto() } }
                         .frame(minHeight: 44).accessibilityIdentifier("menor.aprobarFoto")
+                        .disabled(!viewModel.puedeAprobarFoto)
                     Button("Corregir fecha de nacimiento") { corrigiendo = true }
                         .frame(minHeight: 44).accessibilityIdentifier("menor.corregirFecha")
                     if corrigiendo {
@@ -39,6 +48,7 @@ public struct PerfilDelMenorView: View {
             .padding()
         }
         .navigationTitle("Perfil del menor")
+        .task { await viewModel.cargarFoto() }
         .confirmationDialog("Con esta fecha ya es mayor de edad y dejarás de ser su tutor", isPresented: $confirmar, titleVisibility: .visible) {
             Button("Guardar fecha", role: .destructive) { if let fechaNueva { guardar(fechaNueva) } }
             Button("Cancelar", role: .cancel) {}

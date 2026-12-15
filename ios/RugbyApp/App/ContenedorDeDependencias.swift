@@ -260,6 +260,8 @@ final class ContenedorDeDependencias {
         PerfilDelMenorViewModel(
             menor: menor,
             aprobarFoto: AprobarFotoDelMenorUseCase(repositorio: repositorioDeTutela),
+            leerFoto: LeerFotoDelMenorUseCase(repositorio: repositorioDeTutela,
+                                              leerFoto: LeerFotoDePerfilUseCase(lector: lectorDeFotoDePerfil)),
             corregirFecha: CorregirFechaDelMenorUseCase(validador: ValidadorDeFechaDeNacimiento(), repositorio: repositorioDeTutela,
                                                         reloj: reloj),
             reloj: reloj

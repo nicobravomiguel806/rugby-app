@@ -107,10 +107,44 @@ final class CasosDeTutelaTests: XCTestCase {
 
     func test_CP232_aprobarFotoLlegaAlServidor() async throws {
         let repositorio = RepositorioDeTutelaFalso()
-        try await AprobarFotoDelMenorUseCase(repositorio: repositorio).ejecutar(menorId: "m-1")
+        try await AprobarFotoDelMenorUseCase(repositorio: repositorio).ejecutar(menorId: "m-1", ruta: "m-1/a.jpg")
         XCTAssertEqual(repositorio.fotosAprobadas, ["m-1"])
         repositorio.errorAlAprobarFoto = .noEresTutor
-        let e = await errorDe { try await AprobarFotoDelMenorUseCase(repositorio: repositorio).ejecutar(menorId: "m-2") }
+        let e = await errorDe { try await AprobarFotoDelMenorUseCase(repositorio: repositorio).ejecutar(menorId: "m-2", ruta: "m-2/a.jpg") }
         XCTAssertEqual(e as? ErrorDeTutela, .noEresTutor)
+    }
+
+    /// H-1 (C-05 §6): el servidor solo aprueba la foto que el tutor vio; si el menor la cambió, `fotoCambio`.
+    func test_CP232g_aprobarFotoMandaLaRutaQueVioElTutor() async throws {
+        let repositorio = RepositorioDeTutelaFalso()
+        repositorio.rutasDeFoto = ["m-1": "m-1/b.jpg"]
+        let e = await errorDe { try await AprobarFotoDelMenorUseCase(repositorio: repositorio).ejecutar(menorId: "m-1", ruta: "m-1/a.jpg") }
+        XCTAssertEqual(e as? ErrorDeTutela, .fotoCambio)
+        XCTAssertEqual(repositorio.fotosAprobadas, [])
+        try await AprobarFotoDelMenorUseCase(repositorio: repositorio).ejecutar(menorId: "m-1", ruta: "m-1/b.jpg")
+        XCTAssertEqual(repositorio.fotosAprobadas, ["m-1"])
+        XCTAssertEqual(repositorio.bitacora.llamadas, ["aprobarFoto(m-1,m-1/a.jpg)", "aprobarFoto(m-1,m-1/b.jpg)"])
+    }
+
+    /// H-1: «Perfil del menor» lee la foto actual (su ruta y sus bytes) con la RLS de siempre, antes de «Aprobar foto».
+    func test_CP232f_leerLaFotoDelMenorDevuelveSuRutaYSusBytes() async {
+        let repositorio = RepositorioDeTutelaFalso()
+        let lector = LectorDeFotoFalso(bytes: ["m-1/a.jpg": [0xFF, 0xD8]])
+        let leer = LeerFotoDelMenorUseCase(repositorio: repositorio, leerFoto: LeerFotoDePerfilUseCase(lector: lector))
+
+        let sinFoto = await leer.ejecutar(menorId: "m-1")
+        XCTAssertNil(sinFoto, "el menor no tiene foto")
+
+        repositorio.rutasDeFoto = ["m-1": "m-1/a.jpg"]
+        let foto = await leer.ejecutar(menorId: "m-1")
+        XCTAssertEqual(foto, FotoDelMenor(ruta: "m-1/a.jpg", bytes: [0xFF, 0xD8]))
+
+        repositorio.rutasDeFoto = ["m-1": "m-1/b.jpg"]
+        let sinBytes = await leer.ejecutar(menorId: "m-1")
+        XCTAssertNil(sinBytes, "sin los bytes no hay nada que el tutor pueda ver ni aprobar")
+
+        repositorio.errorAlLeerRuta = .sinConexion
+        let sinRed = await leer.ejecutar(menorId: "m-1")
+        XCTAssertNil(sinRed)
     }
 }

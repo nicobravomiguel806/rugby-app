@@ -11,6 +11,8 @@ public protocol RepositorioDeTutela: Sendable {
     func autorizar(menorId: String, versionDelAviso: String) async throws -> Bool
     func misVinculos() async throws -> [Vinculo]
     func corregirFecha(menorId: String, fecha: FechaCivil) async throws
-    /// D-6 · El tutor aprueba la foto del menor (P-4).
-    func aprobarFoto(menorId: String) async throws
+    /// D-6 · La ruta de la foto actual del menor (`profiles.photo_path`, con la RLS de siempre), o `nil` si no tiene (H-1).
+    func rutaDeFotoDelMenor(menorId: String) async throws -> String?
+    /// D-6 · El tutor aprueba la foto del menor que vio (`ruta`, P-4). Si el menor la cambió: `fotoCambio` (H-1).
+    func aprobarFoto(menorId: String, ruta: String) async throws
 }

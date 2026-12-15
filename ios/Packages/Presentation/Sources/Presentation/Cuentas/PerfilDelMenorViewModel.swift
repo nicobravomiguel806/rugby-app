@@ -2,6 +2,7 @@ import Observation
 import Domain
 
 /// C-05 · Estado del «Perfil del menor» visto por su tutor vigente (§3.8; D-6, D-10, P-4, P-8; CP-231, CP-232).
+/// H-1: muestra la foto actual del menor antes de «Aprobar foto» y aprueba esa misma (si cambió, avisa y la recarga).
 /// La edad la calcula `CalculadoraDeEdad` con el «hoy» de la CDMX, nunca la View.
 /// Espejo en Android: presentation/.../cuentas/PerfilDelMenorViewModel.kt.
 public enum AccionDelPerfilDelMenor: Equatable, Sendable {
@@ -20,16 +21,20 @@ public enum AccionDelPerfilDelMenor: Equatable, Sendable {
 public final class PerfilDelMenorViewModel {
     public private(set) var menor: Vinculo
     public private(set) var accion: AccionDelPerfilDelMenor = .ninguna
+    /// H-1 · La foto que el tutor ve antes de «Aprobar foto»; se aprueba exactamente esta (su ruta).
+    public private(set) var foto: FotoDelMenor?
 
     private let aprobarFoto: AprobarFotoDelMenorUseCase
+    private let leerFoto: LeerFotoDelMenorUseCase
     private let corregirFecha: CorregirFechaDelMenorUseCase
     private let reloj: RelojCivil
     private let calculadora = CalculadoraDeEdad()
 
-    public init(menor: Vinculo, aprobarFoto: AprobarFotoDelMenorUseCase, corregirFecha: CorregirFechaDelMenorUseCase,
-                reloj: RelojCivil) {
+    public init(menor: Vinculo, aprobarFoto: AprobarFotoDelMenorUseCase, leerFoto: LeerFotoDelMenorUseCase,
+                corregirFecha: CorregirFechaDelMenorUseCase, reloj: RelojCivil) {
         self.menor = menor
         self.aprobarFoto = aprobarFoto
+        self.leerFoto = leerFoto
         self.corregirFecha = corregirFecha
         self.reloj = reloj
     }
@@ -46,12 +51,22 @@ public final class PerfilDelMenorViewModel {
         calculadora.etapa(nacimiento: fecha, hoy: reloj.hoyEnMexico()) == .adulto
     }
 
+    /// Solo se aprueba una foto que esté a la vista (H-1).
+    public var puedeAprobarFoto: Bool { foto != nil }
+
+    public func cargarFoto() async {
+        foto = await leerFoto.ejecutar(menorId: menor.otraPersonaId)
+    }
+
     public func aprobarLaFoto() async {
-        guard accion != .enCurso else { return }
+        guard accion != .enCurso, let foto else { return }
         accion = .enCurso
         do {
-            try await aprobarFoto.ejecutar(menorId: menor.otraPersonaId)
+            try await aprobarFoto.ejecutar(menorId: menor.otraPersonaId, ruta: foto.ruta)
             accion = .fotoAprobada
+        } catch ErrorDeTutela.fotoCambio {
+            accion = .error(.fotoCambio)
+            await cargarFoto()
         } catch {
             accion = .error(error as? ErrorDeTutela ?? .servidor)
         }
