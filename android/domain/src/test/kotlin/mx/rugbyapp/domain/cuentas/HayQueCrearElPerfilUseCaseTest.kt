@@ -9,7 +9,7 @@ import org.junit.Test
  * Mismos casos que ios/Packages/Domain/Tests/DomainTests/HayQueCrearElPerfilUseCaseTests.swift.
  */
 class HayQueCrearElPerfilUseCaseTest {
-    private val perfil = Perfil("u-1", "Ana", "Ruiz", setOf(TipoDePerfil.FAN), null)
+    private val perfil = Perfil("u-1", "Ana", "Ruiz", setOf(TipoDePerfil.FAN), null, fechaDeAdulto)
 
     @Test fun `CP-177a tras aceptar el aviso una cuenta nueva tiene que crear el perfil`() {
         val estado = correr { HayQueCrearElPerfilUseCase(RepositorioDePerfilFalso(), MarcaDePerfilFalsa()).ejecutar("u-1") }

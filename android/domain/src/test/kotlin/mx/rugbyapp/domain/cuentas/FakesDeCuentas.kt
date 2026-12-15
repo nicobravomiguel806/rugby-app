@@ -259,7 +259,7 @@ class RepositorioDePerfilFalso(
         val resultado = if (existente != null) {
             PerfilGuardado(existente, creado = false)
         } else {
-            val nuevo = Perfil(usuarioId, datos.nombre, datos.apellidos, datos.tipos, rutaDeFoto)
+            val nuevo = Perfil(usuarioId, datos.nombre, datos.apellidos, datos.tipos, rutaDeFoto, datos.fechaDeNacimiento)
             guardado = nuevo
             PerfilGuardado(nuevo, creado = true)
         }
@@ -273,6 +273,26 @@ class RepositorioDePerfilFalso(
         errorAlBorrar?.let { throw it }
         // `avatars_baja`: la foto del perfil no se borra (0 filas, sin error).
         if (ruta != guardado?.rutaDeFoto) fotos -= ruta
+    }
+
+    // C-05 · `registrar_fecha_de_nacimiento`: una sola vez; la misma fecha otra vez no cambia nada (CP-222d).
+    var errorAlRegistrarFecha: ErrorDePerfil? = null
+    /** Respuesta perdida: el servidor guarda la fecha, pero la llamada lanza este error. */
+    var errorTrasRegistrarFecha: ErrorDePerfil? = null
+    val fechasRecibidas = mutableListOf<FechaCivil>()
+
+    override suspend fun registrarFechaDeNacimiento(fecha: FechaCivil) {
+        bitacora.anotar("registrarFecha($fecha)")
+        errorAlRegistrarFecha?.let { throw it }
+        fechasRecibidas += fecha
+        val actual = guardado ?: throw ErrorDePerfil.Desconocido
+        val ya = actual.fechaDeNacimiento
+        if (ya != null) {
+            if (ya != fecha) throw ErrorDePerfil.FechaYaRegistrada
+        } else {
+            guardado = actual.copy(fechaDeNacimiento = fecha)
+        }
+        errorTrasRegistrarFecha?.let { throw it }
     }
 }
 
