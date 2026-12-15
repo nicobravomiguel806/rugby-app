@@ -509,20 +509,20 @@ rollback to savepoint c05_12;
 select tests.como('00000000-0000-0000-0000-000000000112');
 select tests.ok((select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000102/%') = 0,
                 'C05-13a (CP-232) El staff no ve la foto del menor sin aprobar');
-select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102')$$, 'no_eres_tutor',
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000102/fa000000-0000-0000-0000-000000000102.jpg')$$, 'no_eres_tutor',
                        'C05-13b (CP-232) El staff no aprueba la foto');
 select tests.como('00000000-0000-0000-0000-000000000111');
-select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102')$$, 'no_eres_tutor',
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000102/fa000000-0000-0000-0000-000000000102.jpg')$$, 'no_eres_tutor',
                        'C05-13b (CP-232) Un admin no aprueba la foto');
 select tests.como('00000000-0000-0000-0000-000000000102');
-select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102')$$, 'no_eres_tutor',
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000102/fa000000-0000-0000-0000-000000000102.jpg')$$, 'no_eres_tutor',
                        'C05-13b (CP-232) El propio menor no aprueba su foto');
 select tests.lanza_con($$update profiles set photo_approved_path = photo_path where id = '00000000-0000-0000-0000-000000000102'$$, 'foto_aprobada_inmutable',
                        'C05-13b (CP-232) Ni con un update directo');
 select tests.ok((select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000102/%') = 1,
                 'C05-13c (control) El menor sí ve su propia foto');
 select tests.como('00000000-0000-0000-0000-000000000103');
-select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102');
+select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000102/fa000000-0000-0000-0000-000000000102.jpg');
 select tests.como('00000000-0000-0000-0000-000000000112');
 select tests.ok((select count(*) from storage.objects where name like '00000000-0000-0000-0000-000000000102/%') = 1,
                 'C05-13d (CP-232, control) Aprobada por un tutor, el staff de su equipo sí la ve');

@@ -618,19 +618,24 @@ language sql stable security invoker set search_path = public, pg_temp as $$
   where g.status = 'aprobada' and (g.guardian_id = auth.uid() or g.minor_id = auth.uid());
 $$;
 
--- D-6 / P-4: el tutor vigente aprueba la foto actual del menor.
-create or replace function privado.aprobar_foto_del_menor(p_menor uuid) returns void
+-- D-6 / P-4: el tutor vigente aprueba la foto del menor que vio (p_ruta, la que la app le mostró). Si el menor la
+-- cambió desde entonces, no se aprueba nada: error foto_cambio (C-05 §6, H-1).
+create or replace function privado.aprobar_foto_del_menor(p_menor uuid, p_ruta text) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if not privado.es_tutor_de(p_menor) then
     raise exception 'no_eres_tutor' using errcode = '42501';
   end if;
-  update public.profiles set photo_approved_path = photo_path where id = p_menor;
+  update public.profiles set photo_approved_path = photo_path
+  where id = p_menor and photo_path = p_ruta;
+  if not found then
+    raise exception 'foto_cambio' using errcode = '22023';
+  end if;
 end $$;
 
-create or replace function public.aprobar_foto_del_menor(p_menor uuid) returns void
+create or replace function public.aprobar_foto_del_menor(p_menor uuid, p_ruta text) returns void
 language sql security invoker set search_path = public, pg_temp as $$
-  select privado.aprobar_foto_del_menor(p_menor);
+  select privado.aprobar_foto_del_menor(p_menor, p_ruta);
 $$;
 
 -- ── 6. Políticas y funciones existentes que cambian ─────────────────────────────
@@ -705,7 +710,7 @@ revoke all on function privado.consentimiento_del_tutor_inmutable() from public,
 revoke all on function privado.codigo_aleatorio() from public, anon;
 revoke all on function privado.generar_codigo_de_vinculo() from public, anon;
 revoke all on function privado.vincular_con_codigo(text) from public, anon;
-revoke all on function privado.aprobar_foto_del_menor(uuid) from public, anon;
+revoke all on function privado.aprobar_foto_del_menor(uuid, text) from public, anon;
 revoke all on function privado.puede_ver_perfil(uuid) from public, anon;
 revoke all on function privado.puede_ver_foto(uuid, text) from public, anon;
 revoke all on function public.crear_perfil(text, text, date, public.tipo_perfil[], text) from public, anon;
@@ -715,7 +720,7 @@ revoke all on function public.generar_codigo_de_vinculo() from public, anon;
 revoke all on function public.vincular_con_codigo(text) from public, anon;
 revoke all on function public.autorizar_menor(uuid, text) from public, anon;
 revoke all on function public.mis_vinculos() from public, anon;
-revoke all on function public.aprobar_foto_del_menor(uuid) from public, anon;
+revoke all on function public.aprobar_foto_del_menor(uuid, text) from public, anon;
 
 grant execute on function privado.hoy_en_mexico() to authenticated;
 grant execute on function privado.cumpleanos(date, int) to authenticated;
@@ -733,7 +738,7 @@ grant execute on function privado.consentimiento_del_tutor_inmutable() to authen
 grant execute on function privado.codigo_aleatorio() to authenticated;
 grant execute on function privado.generar_codigo_de_vinculo() to authenticated;
 grant execute on function privado.vincular_con_codigo(text) to authenticated;
-grant execute on function privado.aprobar_foto_del_menor(uuid) to authenticated;
+grant execute on function privado.aprobar_foto_del_menor(uuid, text) to authenticated;
 grant execute on function privado.puede_ver_perfil(uuid) to authenticated;
 grant execute on function privado.puede_ver_foto(uuid, text) to authenticated;
 grant execute on function public.crear_perfil(text, text, date, public.tipo_perfil[], text) to authenticated;
@@ -743,4 +748,4 @@ grant execute on function public.generar_codigo_de_vinculo() to authenticated;
 grant execute on function public.vincular_con_codigo(text) to authenticated;
 grant execute on function public.autorizar_menor(uuid, text) to authenticated;
 grant execute on function public.mis_vinculos() to authenticated;
-grant execute on function public.aprobar_foto_del_menor(uuid) to authenticated;
+grant execute on function public.aprobar_foto_del_menor(uuid, text) to authenticated;

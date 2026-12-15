@@ -117,7 +117,8 @@ end $$;
 set role authenticated;
 select tests.como('00000000-0000-0000-0000-000000000201');
 select public.autorizar_menor('00000000-0000-0000-0000-000000000202', privado.version_vigente_del_aviso());
-select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202');
+select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202',
+                                     '00000000-0000-0000-0000-000000000202/fa000000-0000-0000-0000-00000000020a.jpg');
 reset role;
 
 -- Lo que alguien ve del menor 202 (perfil, tipos, ficha, registro médico, fotos, tutelas y consentimientos).
@@ -143,7 +144,7 @@ select tests.lanza_con($$select public.autorizar_menor('00000000-0000-0000-0000-
 select tests.ok(tests.negado($$insert into guardian_consents (minor_id, guardian_id, notice_version)
                                values ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000201', privado.version_vigente_del_aviso())$$),
                 'SEG-1b (AT-29) Ni con un insert directo que se hace pasar por el tutor vigente');
-select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202')$$, 'no_eres_tutor',
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000202/fa000000-0000-0000-0000-00000000020a.jpg')$$, 'no_eres_tutor',
                        'SEG-1c (D-6) Un tutor ajeno no aprueba la foto del menor');
 select tests.lanza_con($$select public.corregir_fecha_de_nacimiento_del_menor('00000000-0000-0000-0000-000000000202', '2000-01-01')$$, 'no_eres_tutor',
                        'SEG-1d (D-10, AT-28) Un tutor ajeno no vuelve adulto al menor corrigiendo su fecha');
@@ -170,7 +171,7 @@ select tests.ok(tests.negado($$update player_details set position = 'ala' where 
                 'SEG-2b (D-9) El ex tutor ya no edita su ficha de juego (jugador_escritura usa es_tutor_de)');
 select tests.lanza_con($$select public.corregir_fecha_de_nacimiento_del_menor('00000000-0000-0000-0000-000000000204', (privado.hoy_en_mexico() - interval '15 years')::date)$$,
                        'no_eres_tutor', 'SEG-2c (D-9, D-10) El ex tutor no vuelve menor al joven para recuperar la tutela');
-select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000204')$$, 'no_eres_tutor',
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000204', '00000000-0000-0000-0000-000000000204/fa000000-0000-0000-0000-000000000204.jpg')$$, 'no_eres_tutor',
                        'SEG-2d (D-9) El ex tutor no aprueba fotos');
 select tests.lanza_con($$select public.autorizar_menor('00000000-0000-0000-0000-000000000204', privado.version_vigente_del_aviso())$$, 'no_eres_tutor',
                        'SEG-2e (D-9) El ex tutor no autoriza');
@@ -184,7 +185,7 @@ select tests.ok(tests.vincular(:'seg_cod_joven') = 'codigo_invalido',
 select tests.como('00000000-0000-0000-0000-000000000205');
 select tests.ok((select perfil + tipos + ficha + medico + fotos + tutelas + consentimientos = 0 from seg_vista_menor),
                 'SEG-3a (D-7, P-10) El Director de la liga no ve perfil, ficha, registro médico, fotos, tutelas ni consentimientos del menor');
-select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202')$$, 'no_eres_tutor',
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000202/fa000000-0000-0000-0000-00000000020a.jpg')$$, 'no_eres_tutor',
                        'SEG-3b (D-6) El Director no aprueba la foto del menor');
 select tests.ok(tests.negado($$update profiles set photo_approved_path = photo_path where id = '00000000-0000-0000-0000-000000000202'$$),
                 'SEG-3b Ni con un update directo');
@@ -265,7 +266,7 @@ select tests.ok(tests.filas($$select * from guardian_consents$$) = -1 and tests.
                 and tests.filas($$select * from guardianships$$) = -1,
                 'SEG-7a anon no lee consentimientos, códigos ni tutelas');
 select tests.ok(tests.filas($$select public.autorizar_menor('00000000-0000-0000-0000-000000000202', 'v0-borrador')$$) = -1
-                and tests.filas($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202')$$) = -1
+                and tests.filas($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000202/fa000000-0000-0000-0000-00000000020a.jpg')$$) = -1
                 and tests.filas($$select public.corregir_fecha_de_nacimiento_del_menor('00000000-0000-0000-0000-000000000202', '2000-01-01')$$) = -1
                 and tests.filas($$select * from public.mis_vinculos()$$) = -1
                 and tests.filas($$select public.registrar_fecha_de_nacimiento('2000-01-01')$$) = -1,
@@ -282,11 +283,29 @@ set role authenticated;
 select tests.como('00000000-0000-0000-0000-000000000202');
 select tests.sonda('H-3 fecha del tutor 201 que lee el menor 202 directo en profiles: '
                    || coalesce((select birth_date::text from profiles where id = '00000000-0000-0000-0000-000000000201'), 'no la ve'));
-select tests.como('00000000-0000-0000-0000-000000000201');
-select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202');
 reset role;
-select tests.sonda('H-1 foto aprobada tras el segundo aprobar_foto_del_menor (sin decir cuál vio el tutor): '
-                   || coalesce((select photo_approved_path from profiles where id = '00000000-0000-0000-0000-000000000202'), 'null'));
+
+-- ── SEG-8 · H-1 (D-6, CA-6, AT-01): el tutor aprueba la foto que vio, no la que el menor tenga en ese momento ──
+-- Tras SEG-4a el menor tiene la foto B; el tutor vio la A (la que la app le mostró) y toca «Aprobar foto».
+set role authenticated;
+select tests.como('00000000-0000-0000-0000-000000000201');
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202',
+                                                              '00000000-0000-0000-0000-000000000202/fa000000-0000-0000-0000-00000000020a.jpg')$$,
+                       'foto_cambio', 'SEG-8a (H-1, D-6) Si el menor cambió la foto, aprobar la que vio el tutor da foto_cambio');
+reset role;
+select tests.ok((select photo_approved_path from profiles where id = '00000000-0000-0000-0000-000000000202')
+                  = '00000000-0000-0000-0000-000000000202/fa000000-0000-0000-0000-00000000020a.jpg',
+                'SEG-8b (H-1, D-6) …y la foto nueva B no queda aprobada (sigue la A)');
+set role authenticated;
+select tests.como('00000000-0000-0000-0000-000000000201');
+select tests.lanza_con($$select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202', null)$$,
+                       'foto_cambio', 'SEG-8c (H-1) Sin decir cuál foto vio, tampoco aprueba');
+select public.aprobar_foto_del_menor('00000000-0000-0000-0000-000000000202',
+                                     '00000000-0000-0000-0000-000000000202/fb000000-0000-0000-0000-00000000020b.jpg');
+reset role;
+select tests.ok((select photo_approved_path from profiles where id = '00000000-0000-0000-0000-000000000202')
+                  = '00000000-0000-0000-0000-000000000202/fb000000-0000-0000-0000-00000000020b.jpg',
+                'SEG-8d (H-1, control) Con la ruta que vio (la actual), el tutor sí aprueba la B');
 savepoint sonda_baja;
 do $$ begin
   delete from auth.users where id = '00000000-0000-0000-0000-000000000201';
