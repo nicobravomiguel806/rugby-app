@@ -301,6 +301,18 @@ select tests.ok(exists (select 1 from profiles where id = '00000000-0000-0000-00
                 'SEG-9d (H-3, control) El tutor sigue viendo al menor (perfil y mis_vinculos con la fecha)');
 reset role;
 
+-- ── SEG-9e · R-9 (PO 2026-12-15, «déjalo así»): H-3 solo cierra la vía de la tutela. Si tutor y menor son de la misma
+-- liga, el menor ve la fila del tutor por la regla general «adulto de mi comunidad» (SP-03), igual que la de cualquier
+-- otro adulto de la liga (211). Se prueba para que quede explícito; el tutor vuelve a quedar sin liga al final.
+update profiles set community_id = 'c0000000-0000-0000-0000-000000000020' where id = '00000000-0000-0000-0000-000000000201';
+set role authenticated;
+select tests.como('00000000-0000-0000-0000-000000000202');
+select tests.ok(exists (select 1 from profiles where id = '00000000-0000-0000-0000-000000000201' and birth_date is not null)
+                and exists (select 1 from profiles where id = '00000000-0000-0000-0000-000000000211' and birth_date is not null),
+                'SEG-9e (R-9, decisión del PO) Con tutor y menor en la misma liga, el menor ve la fila del tutor como la de cualquier adulto de su liga (regla general, no la tutela)');
+reset role;
+update profiles set community_id = null where id = '00000000-0000-0000-0000-000000000201';
+
 -- ── SEG-8 · H-1 (D-6, CA-6, AT-01): el tutor aprueba la foto que vio, no la que el menor tenga en ese momento ──
 -- Tras SEG-4a el menor tiene la foto B; el tutor vio la A (la que la app le mostró) y toca «Aprobar foto».
 set role authenticated;
