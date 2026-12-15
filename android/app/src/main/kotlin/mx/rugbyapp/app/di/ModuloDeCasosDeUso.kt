@@ -33,6 +33,7 @@ import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
 import mx.rugbyapp.domain.cuentas.HayQueCrearElPerfilUseCase
 import mx.rugbyapp.domain.cuentas.LectorDeFotoDePerfil
 import mx.rugbyapp.domain.cuentas.LeerFotoDePerfilUseCase
+import mx.rugbyapp.domain.cuentas.LeerFotoDelMenorUseCase
 import mx.rugbyapp.domain.cuentas.MarcaDePerfilConfirmado
 import mx.rugbyapp.domain.cuentas.PrecargarPerfilUseCase
 import mx.rugbyapp.domain.cuentas.ProcesadorDeFoto
@@ -131,6 +132,10 @@ object ModuloDeCasosDeUso {
 
     @Provides
     fun aprobarFotoDelMenor(tutela: RepositorioDeTutela): AprobarFotoDelMenorUseCase = AprobarFotoDelMenorUseCase(tutela)
+
+    @Provides
+    fun leerFotoDelMenor(tutela: RepositorioDeTutela, lector: LectorDeFotoDePerfil): LeerFotoDelMenorUseCase =
+        LeerFotoDelMenorUseCase(tutela, LeerFotoDePerfilUseCase(lector))
 
     @Provides
     fun corregirFechaDelMenor(tutela: RepositorioDeTutela, reloj: RelojCivil): CorregirFechaDelMenorUseCase =

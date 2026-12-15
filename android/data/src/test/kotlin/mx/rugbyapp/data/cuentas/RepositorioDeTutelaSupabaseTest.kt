@@ -163,7 +163,7 @@ class RepositorioDeTutelaSupabaseTest {
         servidor.responder = { respond("""{"code":"42501","message":"no_eres_tutor","details":null,"hint":null}""", HttpStatusCode.Forbidden, json) }
 
         esperarError(ErrorDeTutela.NoEresTutor) { repo.autorizar(menor, "v0-borrador") }
-        esperarError(ErrorDeTutela.NoEresTutor) { repo.aprobarFoto(menor) }
+        esperarError(ErrorDeTutela.NoEresTutor) { repo.aprobarFoto(menor, "$menor/a.jpg") }
     }
 
     @Test fun `CP-017 mis vinculos traduce rol estado y fecha`() = runTest {
@@ -200,16 +200,36 @@ class RepositorioDeTutelaSupabaseTest {
         esperarError(ErrorDeTutela.MenorDe13) { repo.corregirFecha(menor, FechaCivil(2020, 1, 1)) }
     }
 
-    @Test fun `CP-232 aprobarFoto manda solo el menor`() = runTest {
+    @Test fun `CP-232g aprobarFoto manda el menor y la ruta que vio el tutor y traduce FotoCambio`() = runTest {
         val servidor = ServidorFalsoDePrueba()
         val repo = repositorioConSesion(servidor)
         servidor.responder = { respond("", HttpStatusCode.NoContent, json) }
 
-        repo.aprobarFoto(menor)
+        repo.aprobarFoto(menor, "$menor/a.jpg")
 
         val (pedido, texto) = servidor.pedidos.last()
         assertEquals("/rest/v1/rpc/aprobar_foto_del_menor", pedido.url.encodedPath)
-        assertEquals(mapOf("p_menor" to menor), cuerpo(texto).mapValues { it.value.jsonPrimitive.content })
+        assertEquals(mapOf("p_menor" to menor, "p_ruta" to "$menor/a.jpg"), cuerpo(texto).mapValues { it.value.jsonPrimitive.content })
+        servidor.responder = { respond("""{"code":"22023","message":"foto_cambio","details":null,"hint":null}""", HttpStatusCode.BadRequest, json) }
+        esperarError(ErrorDeTutela.FotoCambio) { repo.aprobarFoto(menor, "$menor/a.jpg") }
+    }
+
+    @Test fun `CP-232f rutaDeFotoDelMenor lee profiles con la RLS`() = runTest {
+        val servidor = ServidorFalsoDePrueba()
+        val repo = repositorioConSesion(servidor)
+        servidor.responder = { respond("""[{"photo_path":"$menor/a.jpg"}]""", HttpStatusCode.OK, json) }
+
+        assertEquals("$menor/a.jpg", repo.rutaDeFotoDelMenor(menor))
+
+        val (pedido, _) = servidor.pedidos.last()
+        assertEquals("GET", pedido.method.value)
+        assertEquals("/rest/v1/profiles", pedido.url.encodedPath)
+        assertEquals("photo_path", pedido.url.parameters["select"])
+        assertEquals("eq.$menor", pedido.url.parameters["id"])
+        servidor.responder = { respond("""[{"photo_path":null}]""", HttpStatusCode.OK, json) }
+        assertNull(repo.rutaDeFotoDelMenor(menor))
+        servidor.responder = { respond("[]", HttpStatusCode.OK, json) }
+        assertNull("si la RLS no deja ver el perfil, no hay foto", repo.rutaDeFotoDelMenor(menor))
     }
 
     // Sin red, error del servidor y sin sesión (CP-233)

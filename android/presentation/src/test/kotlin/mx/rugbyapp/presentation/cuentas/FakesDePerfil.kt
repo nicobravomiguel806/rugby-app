@@ -100,7 +100,15 @@ class TutelaFalsa : RepositorioDeTutela {
     override suspend fun autorizar(menorId: String, versionDelAviso: String): Boolean { registrar("autorizar"); return true }
     override suspend fun misVinculos(): List<Vinculo> { registrar("misVinculos"); return vinculos }
     override suspend fun corregirFecha(menorId: String, fecha: FechaCivil) = registrar("corregir")
-    override suspend fun aprobarFoto(menorId: String) = registrar("aprobarFoto")
+    /** `profiles.photo_path` del menor en el "servidor" (H-1). Si el menor la cambia, aprobar otra da `FotoCambio`. */
+    var rutaDeFoto: String? = "m-1/a.jpg"
+    val rutasAprobadas = mutableListOf<String>()
+    override suspend fun rutaDeFotoDelMenor(menorId: String): String? = rutaDeFoto
+    override suspend fun aprobarFoto(menorId: String, ruta: String) {
+        registrar("aprobarFoto")
+        if (ruta != rutaDeFoto) throw ErrorDeTutela.FotoCambio
+        rutasAprobadas += ruta
+    }
 
     companion object {
         val MENOR = Vinculo("m-1", "Mateo", "Ruiz", RolEnVinculo.SOY_TUTOR, EstadoDelVinculo.FALTA_AUTORIZACION, FechaCivil(2011, 6, 1))

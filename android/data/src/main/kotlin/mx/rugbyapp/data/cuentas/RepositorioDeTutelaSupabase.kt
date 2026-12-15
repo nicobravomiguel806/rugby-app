@@ -4,7 +4,9 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
 import java.io.IOException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
@@ -34,7 +36,8 @@ import mx.rugbyapp.domain.cuentas.Vinculo
  * - autorizar: RPC `autorizar_menor(p_menor, p_version)` → `false` si ya estaba (idempotente, D-11).
  * - misVinculos: RPC `mis_vinculos()`; nada se guarda en el dispositivo (D-12).
  * - corregirFecha: RPC `corregir_fecha_de_nacimiento_del_menor(p_menor, p_fecha)` (D-10).
- * - aprobarFoto: RPC `aprobar_foto_del_menor(p_menor)` (D-6, P-4).
+ * - rutaDeFotoDelMenor: `profiles.photo_path` del menor con la RLS de siempre (el tutor vigente lo ve; H-1).
+ * - aprobarFoto: RPC `aprobar_foto_del_menor(p_menor, p_ruta)` con la ruta que vio el tutor (D-6, P-4, H-1).
  * Nunca envía el usuario de la sesión: el servidor usa `auth.uid()`. Errores: sin red → SinConexion (no llegó al
  * servidor, no gasta intentos); supabase-kt 3.0.2 no expone el `code`: los mensajes se traducen por su prefijo
  * (ADR 0009); lo demás → Servidor.
@@ -109,9 +112,28 @@ class RepositorioDeTutelaSupabase(private val cliente: ClienteSupabase) : Reposi
         }
     }
 
-    override suspend fun aprobarFoto(menorId: String) {
+    override suspend fun rutaDeFotoDelMenor(menorId: String): String? {
         val supabase = conSesion()
-        ejecutar { supabase.postgrest.rpc("aprobar_foto_del_menor", buildJsonObject { put("p_menor", menorId) }) }
+        return ejecutar {
+            supabase.from("profiles")
+                .select(Columns.raw("photo_path")) {
+                    filter { eq("id", menorId) }
+                    limit(1)
+                }
+                .decodeList<JsonObject>()
+                .firstOrNull()
+                ?.let { texto(it, "photo_path") }
+        }
+    }
+
+    override suspend fun aprobarFoto(menorId: String, ruta: String) {
+        val supabase = conSesion()
+        ejecutar {
+            supabase.postgrest.rpc("aprobar_foto_del_menor", buildJsonObject {
+                put("p_menor", menorId)
+                put("p_ruta", ruta)
+            })
+        }
     }
 
     /** Sin sesión no se llama a la red: todas las RPC exigen `auth.uid()`. */
@@ -168,6 +190,7 @@ class RepositorioDeTutelaSupabase(private val cliente: ClienteSupabase) : Reposi
                 e.error.startsWith("no_eres_tutor") -> ErrorDeTutela.NoEresTutor
                 e.error.startsWith("menor_de_13") -> ErrorDeTutela.MenorDe13
                 e.error.startsWith("sin_fecha") -> ErrorDeTutela.SinFechaDeNacimiento
+                e.error.startsWith("foto_cambio") -> ErrorDeTutela.FotoCambio
                 else -> ErrorDeTutela.Servidor
             }
             is HttpRequestException, is IOException -> ErrorDeTutela.SinConexion

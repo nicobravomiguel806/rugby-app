@@ -92,9 +92,37 @@ class CasosDeTutelaTest {
 
     @Test fun `CP-232 aprobar foto llega al servidor`() {
         val repositorio = RepositorioDeTutelaFalso()
-        correr { AprobarFotoDelMenorUseCase(repositorio).ejecutar("m-1") }
+        correr { AprobarFotoDelMenorUseCase(repositorio).ejecutar("m-1", "m-1/a.jpg") }
         assertEquals(listOf("m-1"), repositorio.fotosAprobadas)
         repositorio.errorAlAprobarFoto = ErrorDeTutela.NoEresTutor
-        assertEquals(ErrorDeTutela.NoEresTutor, errorDe { AprobarFotoDelMenorUseCase(repositorio).ejecutar("m-2") })
+        assertEquals(ErrorDeTutela.NoEresTutor, errorDe { AprobarFotoDelMenorUseCase(repositorio).ejecutar("m-2", "m-2/a.jpg") })
+    }
+
+    /** H-1 (C-05 §6): el servidor solo aprueba la foto que el tutor vio; si el menor la cambió, `FotoCambio`. */
+    @Test fun `CP-232g aprobar foto manda la ruta que vio el tutor`() {
+        val repositorio = RepositorioDeTutelaFalso().apply { rutasDeFoto = mapOf("m-1" to "m-1/b.jpg") }
+        assertEquals(ErrorDeTutela.FotoCambio, errorDe { AprobarFotoDelMenorUseCase(repositorio).ejecutar("m-1", "m-1/a.jpg") })
+        assertEquals(emptyList<String>(), repositorio.fotosAprobadas)
+        correr { AprobarFotoDelMenorUseCase(repositorio).ejecutar("m-1", "m-1/b.jpg") }
+        assertEquals(listOf("m-1"), repositorio.fotosAprobadas)
+        assertEquals(listOf("aprobarFoto(m-1,m-1/a.jpg)", "aprobarFoto(m-1,m-1/b.jpg)"), repositorio.bitacora.llamadas)
+    }
+
+    /** H-1: «Perfil del menor» lee la foto actual (su ruta y sus bytes) con la RLS de siempre, antes de «Aprobar foto». */
+    @Test fun `CP-232f leer la foto del menor devuelve su ruta y sus bytes`() {
+        val repositorio = RepositorioDeTutelaFalso()
+        val lector = LectorDeFotoFalso(mapOf("m-1/a.jpg" to byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
+        val leer = LeerFotoDelMenorUseCase(repositorio, LeerFotoDePerfilUseCase(lector))
+
+        assertEquals("el menor no tiene foto", null, correr { leer.ejecutar("m-1") })
+
+        repositorio.rutasDeFoto = mapOf("m-1" to "m-1/a.jpg")
+        assertEquals(FotoDelMenor("m-1/a.jpg", byteArrayOf(0xFF.toByte(), 0xD8.toByte())), correr { leer.ejecutar("m-1") })
+
+        repositorio.rutasDeFoto = mapOf("m-1" to "m-1/b.jpg")
+        assertEquals("sin los bytes no hay nada que el tutor pueda ver ni aprobar", null, correr { leer.ejecutar("m-1") })
+
+        repositorio.errorAlLeerRuta = ErrorDeTutela.SinConexion
+        assertEquals(null, correr { leer.ejecutar("m-1") })
     }
 }

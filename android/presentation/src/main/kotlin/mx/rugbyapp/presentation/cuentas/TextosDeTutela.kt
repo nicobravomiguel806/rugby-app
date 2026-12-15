@@ -30,6 +30,7 @@ object TextosDeTutela {
         ErrorDeTutela.LimiteDeTutores -> "Este menor ya tiene 2 tutores"
         ErrorDeTutela.SinFechaDeNacimiento -> "Primero registra tu fecha de nacimiento"
         ErrorDeTutela.NoEresTutor -> "Ya no eres tutor de esta persona"
+        ErrorDeTutela.FotoCambio -> "La foto cambió. Revisa la nueva antes de aprobarla"
         ErrorDeTutela.MenorDe13 -> "Con esa fecha tendría menos de 13 años"
         ErrorDeTutela.SinConexion -> "No pudimos completar la vinculación. Revisa tu conexión"
         ErrorDeTutela.Servidor -> "Algo salió mal. Inténtalo de nuevo"

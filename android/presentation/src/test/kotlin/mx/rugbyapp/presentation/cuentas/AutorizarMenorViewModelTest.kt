@@ -13,9 +13,14 @@ import mx.rugbyapp.domain.cuentas.ErrorDePerfil
 import mx.rugbyapp.domain.cuentas.ErrorDeTutela
 import mx.rugbyapp.domain.cuentas.EstadoDelVinculo
 import mx.rugbyapp.domain.cuentas.FechaCivil
+import mx.rugbyapp.domain.cuentas.FotoDelMenor
+import mx.rugbyapp.domain.cuentas.LeerFotoDePerfilUseCase
+import mx.rugbyapp.domain.cuentas.LeerFotoDelMenorUseCase
 import mx.rugbyapp.domain.cuentas.ValidadorDeFechaDeNacimiento
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -62,6 +67,7 @@ class PerfilDelMenorViewModelTest {
     private fun vm(tutela: TutelaFalsa) = PerfilDelMenorViewModel(
         TutelaFalsa.MENOR,
         AprobarFotoDelMenorUseCase(tutela),
+        LeerFotoDelMenorUseCase(tutela, LeerFotoDePerfilUseCase(PerfilFalso())),
         CorregirFechaDelMenorUseCase(ValidadorDeFechaDeNacimiento(), tutela, RelojFijo()),
         RelojFijo(),
     )
@@ -74,9 +80,50 @@ class PerfilDelMenorViewModelTest {
         val tutela = TutelaFalsa()
         val modelo = vm(tutela)
 
+        modelo.cargarFoto()
         modelo.aprobarLaFoto()
 
         assertEquals(listOf("aprobarFoto"), tutela.llamadas)
+        assertEquals("manda la ruta de la foto que se mostró (H-1)", listOf("m-1/a.jpg"), tutela.rutasAprobadas)
+        assertEquals(AccionDelPerfilDelMenor.FotoAprobada, modelo.accion.value)
+    }
+
+    /** H-1 (C-05 §6): el tutor ve la foto antes de aprobarla; sin foto a la vista no hay nada que aprobar. */
+    @Test fun `CP-232f la foto se muestra antes de aprobar y sin foto no se aprueba`() {
+        val tutela = TutelaFalsa()
+        val modelo = vm(tutela)
+
+        assertFalse(modelo.puedeAprobarFoto)
+        modelo.aprobarLaFoto()
+        assertEquals("sin foto a la vista no se llama al servidor", emptyList<String>(), tutela.llamadas)
+
+        modelo.cargarFoto()
+        assertEquals(FotoDelMenor("m-1/a.jpg", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())), modelo.foto.value)
+        assertTrue(modelo.puedeAprobarFoto)
+
+        val sinFoto = TutelaFalsa().apply { rutaDeFoto = null }
+        val otro = vm(sinFoto)
+        otro.cargarFoto()
+        assertNull(otro.foto.value)
+        assertFalse(otro.puedeAprobarFoto)
+    }
+
+    /** H-1: si el menor cambió la foto mientras el tutor veía la anterior, no se aprueba; se avisa y se muestra la nueva. */
+    @Test fun `CP-232h si la foto cambio se avisa y se recarga`() {
+        val tutela = TutelaFalsa()
+        val modelo = vm(tutela)
+        modelo.cargarFoto()
+
+        tutela.rutaDeFoto = "m-1/b.jpg"
+        modelo.aprobarLaFoto()
+
+        assertEquals(AccionDelPerfilDelMenor.Error(ErrorDeTutela.FotoCambio), modelo.accion.value)
+        assertEquals("La foto cambió. Revisa la nueva antes de aprobarla", TextosDeTutela.mensajeDe(ErrorDeTutela.FotoCambio))
+        assertEquals(emptyList<String>(), tutela.rutasAprobadas)
+        assertEquals("se recarga la foto nueva", "m-1/b.jpg", modelo.foto.value?.ruta)
+
+        modelo.aprobarLaFoto()
+        assertEquals(listOf("m-1/b.jpg"), tutela.rutasAprobadas)
         assertEquals(AccionDelPerfilDelMenor.FotoAprobada, modelo.accion.value)
     }
 

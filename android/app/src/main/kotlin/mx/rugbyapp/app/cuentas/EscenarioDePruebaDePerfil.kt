@@ -163,7 +163,8 @@ private class TutelaDeEscenario : RepositorioDeTutela {
     override suspend fun autorizar(menorId: String, versionDelAviso: String) = true
     override suspend fun misVinculos(): List<Vinculo> = emptyList()
     override suspend fun corregirFecha(menorId: String, fecha: FechaCivil) {}
-    override suspend fun aprobarFoto(menorId: String) {}
+    override suspend fun rutaDeFotoDelMenor(menorId: String): String? = null
+    override suspend fun aprobarFoto(menorId: String, ruta: String) {}
 }
 
 private class MarcaDeEscenario(@Volatile private var usuarioId: String?) : MarcaDePerfilConfirmado {

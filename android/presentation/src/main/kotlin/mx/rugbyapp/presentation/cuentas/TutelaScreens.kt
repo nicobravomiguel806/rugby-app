@@ -1,6 +1,7 @@
 package mx.rugbyapp.presentation.cuentas
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -160,6 +161,8 @@ fun AutorizarMenorScreen(viewModel: AutorizarMenorViewModel, urlDelAviso: String
 fun PerfilDelMenorScreen(viewModel: PerfilDelMenorViewModel, modifier: Modifier = Modifier) {
     val menor by viewModel.menor.collectAsStateWithLifecycle()
     val accion by viewModel.accion.collectAsStateWithLifecycle()
+    val foto by viewModel.foto.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.cargarFoto() }
     var corrigiendo by remember { mutableStateOf(false) }
     var fechaNueva by remember { mutableStateOf<FechaCivil?>(null) }
     var confirmar by remember { mutableStateOf(false) }
@@ -187,7 +190,17 @@ fun PerfilDelMenorScreen(viewModel: PerfilDelMenorViewModel, modifier: Modifier 
             AccionDelPerfilDelMenor.Ninguna, AccionDelPerfilDelMenor.EnCurso -> Unit
         }
         if (menor.estado != EstadoDelVinculo.TERMINADO) {
-            OutlinedButton(onClick = viewModel::aprobarLaFoto, modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("menor.aprobarFoto")) {
+            // H-1: el tutor ve la foto que aprueba.
+            if (foto != null) {
+                Box(Modifier.testTag("menor.foto")) { FotoRedonda(foto?.bytes, 120) }
+            } else {
+                Text("Sin foto para aprobar", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("menor.sinFoto"))
+            }
+            OutlinedButton(
+                onClick = viewModel::aprobarLaFoto,
+                enabled = foto != null,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("menor.aprobarFoto"),
+            ) {
                 Text("Aprobar foto")
             }
             OutlinedButton(onClick = { corrigiendo = true }, modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("menor.corregirFecha")) {

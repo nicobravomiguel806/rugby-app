@@ -14,6 +14,8 @@ interface RepositorioDeTutela {
     suspend fun autorizar(menorId: String, versionDelAviso: String): Boolean
     suspend fun misVinculos(): List<Vinculo>
     suspend fun corregirFecha(menorId: String, fecha: FechaCivil)
-    /** D-6 · El tutor aprueba la foto del menor (P-4). */
-    suspend fun aprobarFoto(menorId: String)
+    /** D-6 · La ruta de la foto actual del menor (`profiles.photo_path`, con la RLS de siempre), o `null` si no tiene (H-1). */
+    suspend fun rutaDeFotoDelMenor(menorId: String): String?
+    /** D-6 · El tutor aprueba la foto del menor que vio (`ruta`, P-4). Si el menor la cambió: `FotoCambio` (H-1). */
+    suspend fun aprobarFoto(menorId: String, ruta: String)
 }

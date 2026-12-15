@@ -16,6 +16,8 @@ sealed class ErrorDeTutela : Exception() {
     data object LimiteDeTutores : ErrorDeTutela()
     data object SinFechaDeNacimiento : ErrorDeTutela()
     data object NoEresTutor : ErrorDeTutela()
+    /** D-6 · El menor cambió su foto después de que el tutor la vio: no se aprobó nada (H-1). */
+    data object FotoCambio : ErrorDeTutela()
     data object MenorDe13 : ErrorDeTutela()
     data object SinConexion : ErrorDeTutela()
     data object Servidor : ErrorDeTutela()

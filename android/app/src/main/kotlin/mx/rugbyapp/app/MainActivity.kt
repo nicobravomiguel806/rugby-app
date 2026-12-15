@@ -85,6 +85,7 @@ import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
 import mx.rugbyapp.domain.cuentas.EstadoDelPerfil
 import mx.rugbyapp.domain.cuentas.HayQueCrearElPerfilUseCase
 import mx.rugbyapp.domain.cuentas.LeerFotoDePerfilUseCase
+import mx.rugbyapp.domain.cuentas.LeerFotoDelMenorUseCase
 import mx.rugbyapp.domain.cuentas.PrecargarPerfilUseCase
 import mx.rugbyapp.domain.cuentas.TipoDePerfil
 import mx.rugbyapp.domain.cuentas.HayQuePedirElAvisoAlArrancarUseCase
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var vincularTutor: VincularTutorUseCase
     @Inject lateinit var autorizarMenor: AutorizarMenorUseCase
     @Inject lateinit var aprobarFotoDelMenor: AprobarFotoDelMenorUseCase
+    @Inject lateinit var leerFotoDelMenor: LeerFotoDelMenorUseCase
     @Inject lateinit var corregirFechaDelMenor: CorregirFechaDelMenorUseCase
 
     /**
@@ -731,7 +733,7 @@ class MainActivity : ComponentActivity() {
                 eventos.menorElegido?.let { menor ->
                     val perfilDelMenor: PerfilDelMenorViewModel = viewModel(
                         factory = viewModelFactory {
-                            initializer { PerfilDelMenorViewModel(menor, aprobarFotoDelMenor, corregirFechaDelMenor, reloj) }
+                            initializer { PerfilDelMenorViewModel(menor, aprobarFotoDelMenor, leerFotoDelMenor, corregirFechaDelMenor, reloj) }
                         },
                     )
                     PerfilDelMenorScreen(perfilDelMenor)

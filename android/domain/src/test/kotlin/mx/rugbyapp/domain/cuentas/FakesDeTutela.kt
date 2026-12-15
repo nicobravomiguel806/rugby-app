@@ -35,6 +35,9 @@ class RepositorioDeTutelaFalso(val bitacora: Bitacora = Bitacora()) : Repositori
     val fechasCorregidas = mutableListOf<FechaCivil>()
     var errorAlAprobarFoto: ErrorDeTutela? = null
     val fotosAprobadas = mutableListOf<String>()
+    /** `profiles.photo_path` de cada menor, como lo ve el tutor (H-1). */
+    var rutasDeFoto: Map<String, String> = emptyMap()
+    var errorAlLeerRuta: ErrorDeTutela? = null
 
     override suspend fun generarCodigo(): CodigoGenerado {
         bitacora.anotar("generarCodigo")
@@ -78,11 +81,25 @@ class RepositorioDeTutelaFalso(val bitacora: Bitacora = Bitacora()) : Repositori
         fechasCorregidas += fecha
     }
 
-    override suspend fun aprobarFoto(menorId: String) {
-        bitacora.anotar("aprobarFoto($menorId)")
-        errorAlAprobarFoto?.let { throw it }
-        fotosAprobadas += menorId
+    override suspend fun rutaDeFotoDelMenor(menorId: String): String? {
+        errorAlLeerRuta?.let { throw it }
+        return rutasDeFoto[menorId]
     }
+
+    /** Como el servidor (H-1): si se conoce la ruta actual y no es la que vio el tutor, `FotoCambio`. */
+    override suspend fun aprobarFoto(menorId: String, ruta: String) {
+        bitacora.anotar("aprobarFoto($menorId,$ruta)")
+        errorAlAprobarFoto?.let { throw it }
+        synchronized(this) {
+            rutasDeFoto[menorId]?.let { if (it != ruta) throw ErrorDeTutela.FotoCambio }
+            fotosAprobadas += menorId
+        }
+    }
+}
+
+/** Bytes de cada ruta; una ruta desconocida falla (sin red). */
+class LectorDeFotoFalso(private val bytes: Map<String, ByteArray>) : LectorDeFotoDePerfil {
+    override suspend fun leer(ruta: String): ByteArray = bytes[ruta] ?: throw ErrorDePerfil.Desconocido
 }
 
 /** El error que lanza un bloque `suspend`, o falla si no lanza. */

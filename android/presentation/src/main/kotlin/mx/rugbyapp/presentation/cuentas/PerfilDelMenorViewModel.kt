@@ -15,11 +15,14 @@ import mx.rugbyapp.domain.cuentas.ErrorDeTutela
 import mx.rugbyapp.domain.cuentas.EstadoDelVinculo
 import mx.rugbyapp.domain.cuentas.EtapaDeEdad
 import mx.rugbyapp.domain.cuentas.FechaCivil
+import mx.rugbyapp.domain.cuentas.FotoDelMenor
+import mx.rugbyapp.domain.cuentas.LeerFotoDelMenorUseCase
 import mx.rugbyapp.domain.cuentas.RelojCivil
 import mx.rugbyapp.domain.cuentas.Vinculo
 
 /**
  * C-05 · Estado del «Perfil del menor» visto por su tutor vigente (§3.8; D-6, D-10, P-4, P-8; CP-231, CP-232).
+ * H-1: muestra la foto actual del menor antes de «Aprobar foto» y aprueba esa misma (si cambió, avisa y la recarga).
  * La edad la calcula `CalculadoraDeEdad` con el «hoy» de la CDMX, nunca la Screen.
  * Espejo en iOS: Presentation/Cuentas/PerfilDelMenorViewModel.swift.
  */
@@ -37,6 +40,7 @@ sealed interface AccionDelPerfilDelMenor {
 class PerfilDelMenorViewModel(
     menorInicial: Vinculo,
     private val aprobarFoto: AprobarFotoDelMenorUseCase,
+    private val leerFoto: LeerFotoDelMenorUseCase,
     private val corregirFecha: CorregirFechaDelMenorUseCase,
     private val reloj: RelojCivil,
 ) : ViewModel() {
@@ -44,6 +48,9 @@ class PerfilDelMenorViewModel(
     val menor: StateFlow<Vinculo> = _menor.asStateFlow()
     private val _accion = MutableStateFlow<AccionDelPerfilDelMenor>(AccionDelPerfilDelMenor.Ninguna)
     val accion: StateFlow<AccionDelPerfilDelMenor> = _accion.asStateFlow()
+    /** H-1 · La foto que el tutor ve antes de «Aprobar foto»; se aprueba exactamente esta (su ruta). */
+    private val _foto = MutableStateFlow<FotoDelMenor?>(null)
+    val foto: StateFlow<FotoDelMenor?> = _foto.asStateFlow()
     private val calculadora = CalculadoraDeEdad()
 
     val nombreCompleto: String get() = "${_menor.value.nombre} ${_menor.value.apellidos}"
@@ -54,15 +61,26 @@ class PerfilDelMenorViewModel(
     /** P-8: si la fecha nueva lo hace adulto, la App pide confirmar antes (la tutela termina). */
     fun terminaLaTutela(fecha: FechaCivil) = calculadora.etapa(fecha, reloj.hoyEnMexico()) == EtapaDeEdad.ADULTO
 
+    /** Solo se aprueba una foto que esté a la vista (H-1). */
+    val puedeAprobarFoto: Boolean get() = _foto.value != null
+
+    fun cargarFoto() {
+        viewModelScope.launch { _foto.value = leerFoto.ejecutar(_menor.value.otraPersonaId) }
+    }
+
     fun aprobarLaFoto() {
         if (_accion.value == AccionDelPerfilDelMenor.EnCurso) return
+        val vista = _foto.value ?: return
         _accion.value = AccionDelPerfilDelMenor.EnCurso
         viewModelScope.launch {
             _accion.value = try {
-                aprobarFoto.ejecutar(_menor.value.otraPersonaId)
+                aprobarFoto.ejecutar(_menor.value.otraPersonaId, vista.ruta)
                 AccionDelPerfilDelMenor.FotoAprobada
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ErrorDeTutela.FotoCambio) {
+                _foto.value = leerFoto.ejecutar(_menor.value.otraPersonaId)
+                AccionDelPerfilDelMenor.Error(e)
             } catch (e: Exception) {
                 AccionDelPerfilDelMenor.Error(e as? ErrorDeTutela ?: ErrorDeTutela.Servidor)
             }
