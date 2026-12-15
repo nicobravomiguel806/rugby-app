@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import mx.rugbyapp.domain.cuentas.DatosDePerfil
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
 import mx.rugbyapp.domain.cuentas.TipoDePerfil
 import mx.rugbyapp.domain.cuentas.ValidadorDePerfil
@@ -31,7 +30,7 @@ class TiposDePerfilViewModel(tiposIniciales: Set<TipoDePerfil>) : ViewModel() {
 
     /** `true` si se puede pasar a los datos; si no, publica `SinTipos` (CA-2). */
     fun continuar(): Boolean {
-        val sinTipos = ErrorDePerfil.SinTipos in validador.validar(DatosDePerfil("", "", _tipos.value))
+        val sinTipos = ErrorDePerfil.SinTipos in validador.validarTipos(_tipos.value)
         _error.value = if (sinTipos) ErrorDePerfil.SinTipos else null
         return !sinTipos
     }

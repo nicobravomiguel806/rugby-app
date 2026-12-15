@@ -13,8 +13,10 @@ import mx.rugbyapp.domain.cuentas.DatosDePerfilPrecargados
 import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
 import mx.rugbyapp.domain.cuentas.ErroresDeValidacionDePerfil
+import mx.rugbyapp.domain.cuentas.FechaCivil
 import mx.rugbyapp.domain.cuentas.FotoOriginal
 import mx.rugbyapp.domain.cuentas.Perfil
+import mx.rugbyapp.domain.cuentas.RelojCivil
 import mx.rugbyapp.domain.cuentas.ResultadoDeCrearPerfil
 import mx.rugbyapp.domain.cuentas.TipoDePerfil
 import mx.rugbyapp.domain.cuentas.ValidadorDePerfil
@@ -37,6 +39,7 @@ class CrearPerfilViewModel(
     private val crear: CrearPerfilUseCase,
     private val descargarPrecarga: DescargarFotoDePrecargaUseCase,
     precarga: DatosDePerfilPrecargados,
+    private val reloj: RelojCivil,
 ) : ViewModel() {
     private val _nombre = MutableStateFlow(precarga.nombre)
     val nombre: StateFlow<String> = _nombre.asStateFlow()
@@ -49,7 +52,17 @@ class CrearPerfilViewModel(
     val foto: StateFlow<FotoOriginal?> = _foto.asStateFlow()
     private val _estado = MutableStateFlow<EstadoDeCrearPerfil>(EstadoDeCrearPerfil.Editando())
     val estado: StateFlow<EstadoDeCrearPerfil> = _estado.asStateFlow()
+    /** C-05 · Obligatoria (D-1). Vive solo en memoria. */
+    private val _fechaDeNacimiento = MutableStateFlow<FechaCivil?>(null)
+    val fechaDeNacimiento: StateFlow<FechaCivil?> = _fechaDeNacimiento.asStateFlow()
     private val urlDeFotoPrecargada = precarga.urlDeFoto
+    private val validador = ValidadorDePerfil()
+
+    /** C-05 · D-13: con una fecha de 13 a 17 años, Médico se quita con «Solo para mayores de 18». */
+    val medicoPermitido: Boolean get() = validador.medicoPermitido(_fechaDeNacimiento.value, reloj.hoyEnMexico())
+
+    /** C-05 · P-7: con menos de 13 se muestra el mensaje de C-10 y la salida «Cerrar sesión». */
+    val esMenorDe13: Boolean get() = (_estado.value as? EstadoDeCrearPerfil.Editando)?.errores?.contains(ErrorDePerfil.MenorDe13) == true
 
     /** CA-5: «Obligatoria» u «Opcional» junto a la foto. */
     val fotoEsObligatoria: Boolean get() = ValidadorDePerfil.fotoEsObligatoria(_tipos.value)
@@ -74,9 +87,22 @@ class CrearPerfilViewModel(
 
     fun quitarFoto() { _foto.value = null }
 
+    fun elegirFecha(anio: Int, mes: Int, dia: Int) {
+        _fechaDeNacimiento.value = FechaCivil(anio, mes, dia)
+        if (_estado.value is EstadoDeCrearPerfil.Editando) _estado.value = EstadoDeCrearPerfil.Editando()
+    }
+
+    /** C-05 · D-13: quitar el tipo Médico cuando la fecha da menos de 18. */
+    fun quitarMedico() {
+        _tipos.value = _tipos.value - TipoDePerfil.MEDICO
+        (_estado.value as? EstadoDeCrearPerfil.Editando)?.let { actual ->
+            _estado.value = EstadoDeCrearPerfil.Editando(actual.errores - ErrorDePerfil.MedicoMenorDeEdad)
+        }
+    }
+
     fun guardar() {
         if (_estado.value == EstadoDeCrearPerfil.Guardando) return
-        val datos = DatosDePerfil(_nombre.value, _apellidos.value, _tipos.value, _foto.value)
+        val datos = DatosDePerfil(_nombre.value, _apellidos.value, _tipos.value, _foto.value, _fechaDeNacimiento.value)
         _estado.value = EstadoDeCrearPerfil.Guardando
         viewModelScope.launch {
             _estado.value = try {

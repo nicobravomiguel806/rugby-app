@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import mx.rugbyapp.domain.cuentas.DatosDePerfilPrecargados
 import mx.rugbyapp.domain.cuentas.Perfil
 import mx.rugbyapp.domain.cuentas.Sesion
+import mx.rugbyapp.domain.cuentas.Vinculo
 
 /**
  * C-01 · H-5: al rotar, Android recrea la Activity y la composición, y los `LaunchedEffect` vuelven a correr con el
@@ -23,6 +24,10 @@ class EventosDeCuenta : ViewModel() {
     /** C-03 · La precarga del perfil en curso y el perfil que muestra «Mi perfil»; sobreviven a la rotación. */
     var precargaDelPerfil: DatosDePerfilPrecargados? = null
     var perfilGuardado: Perfil? = null
+
+    /** C-05 · Si «Mis vínculos» se abrió como adulto y el menor elegido; sobreviven a la rotación. */
+    var esAdulto: Boolean = true
+    var menorElegido: Vinculo? = null
 
     private val atendidos = mutableMapOf<String, Any>()
 
@@ -45,5 +50,7 @@ class EventosDeCuenta : ViewModel() {
         const val ENLACE_INVALIDO = "enlaceInvalido"
         // C-03
         const val PERFIL = "perfil"
+        // C-05
+        const val FECHA = "fecha"
     }
 }

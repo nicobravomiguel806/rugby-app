@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,12 +29,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 /**
  * C-03 · «Mi perfil» simplificado (P-6): foto, nombre y chips de tipos; sin liga, sin «Siguientes pasos» y sin barra de
  * pestañas. «Continuar» lleva a Inicio. Espejo en iOS: Presentation/Cuentas/MiPerfilView.swift.
+ * C-05 · `vincular` abre «Mis vínculos» (§3.8).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MiPerfilScreen(viewModel: MiPerfilViewModel, continuar: () -> Unit, modifier: Modifier = Modifier) {
+fun MiPerfilScreen(viewModel: MiPerfilViewModel, continuar: () -> Unit, modifier: Modifier = Modifier, vincular: () -> Unit = {}) {
     val foto by viewModel.foto.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.cargarFoto() }
+    viewModel.estadoDelMenor.collectAsStateWithLifecycle().value // recompone el aviso del menor (C-05)
+    LaunchedEffect(Unit) {
+        viewModel.cargarFoto()
+        viewModel.cargarEstadoDelMenor()
+    }
     BackHandler(onBack = continuar)
 
     Column(
@@ -53,6 +59,14 @@ fun MiPerfilScreen(viewModel: MiPerfilViewModel, continuar: () -> Unit, modifier
             viewModel.tipos.forEach { tipo ->
                 AssistChip(onClick = {}, label = { Text(TextosDePerfil.nombreDe(tipo)) }, modifier = Modifier.testTag("miPerfil.tipo.${tipo.valorCrudo}"))
             }
+        }
+        // C-05 · §3.8: aviso del menor sin tutor y la fila para vincularse.
+        viewModel.avisoDelMenor?.let { Text(it, textAlign = TextAlign.Center, modifier = Modifier.testTag("miPerfil.avisoDelMenor")) }
+        viewModel.filaDeVincular?.let { fila ->
+            OutlinedButton(
+                onClick = vincular,
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("miPerfil.vincular"),
+            ) { Text(fila) }
         }
         Button(
             onClick = continuar,

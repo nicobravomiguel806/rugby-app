@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
+import mx.rugbyapp.domain.cuentas.TipoDePerfil
 
 /**
  * C-03 · «Crea tu perfil» (§3.8): foto con «Obligatoria» u «Opcional» según los tipos, Nombre y Apellidos (precargados con
@@ -48,12 +49,13 @@ import mx.rugbyapp.domain.cuentas.ErrorDePerfil
  * permiso de galería. Espejo en iOS: Presentation/Cuentas/CrearPerfilView.swift.
  */
 @Composable
-fun CrearPerfilScreen(viewModel: CrearPerfilViewModel, modifier: Modifier = Modifier) {
+fun CrearPerfilScreen(viewModel: CrearPerfilViewModel, modifier: Modifier = Modifier, cerrarSesion: () -> Unit = {}) {
     val nombre by viewModel.nombre.collectAsStateWithLifecycle()
     val apellidos by viewModel.apellidos.collectAsStateWithLifecycle()
     val foto by viewModel.foto.collectAsStateWithLifecycle()
     val estado by viewModel.estado.collectAsStateWithLifecycle()
-    viewModel.tipos.collectAsStateWithLifecycle().value // recompone «Obligatoria» u «Opcional»
+    val fechaDeNacimiento by viewModel.fechaDeNacimiento.collectAsStateWithLifecycle()
+    val tipos by viewModel.tipos.collectAsStateWithLifecycle() // recompone «Obligatoria» u «Opcional»
     val errores = (estado as? EstadoDeCrearPerfil.Editando)?.errores.orEmpty()
     val guardando = estado == EstadoDeCrearPerfil.Guardando
     val contexto = LocalContext.current
@@ -115,6 +117,21 @@ fun CrearPerfilScreen(viewModel: CrearPerfilViewModel, modifier: Modifier = Modi
             modifier = Modifier.fillMaxWidth().testTag("perfil.apellidos"),
         )
         error(ErrorDePerfil.SinTipos)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        // C-05 · Fecha de nacimiento (D-1), menos de 13 (P-7) y Médico solo para adultos (D-13).
+        CampoDeFechaDeNacimiento(
+            fechaDeNacimiento,
+            listOf(ErrorDePerfil.FechaObligatoria, ErrorDePerfil.FechaFutura, ErrorDePerfil.FechaFueraDeRango).firstNotNullOfOrNull(::error),
+        ) { a, m, d -> viewModel.elegirFecha(a, m, d) }
+        if (viewModel.esMenorDe13) {
+            Text(TextosDePerfil.MENOR_DE_13, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("perfil.menorDe13"))
+            TextButton(onClick = cerrarSesion, modifier = Modifier.testTag("perfil.menorDe13.cerrarSesion")) { Text("Cerrar sesión") }
+        }
+        if (TipoDePerfil.MEDICO in tipos && (!viewModel.medicoPermitido || error(ErrorDePerfil.MedicoMenorDeEdad) != null)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Médico · Solo para mayores de 18", color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f).testTag("perfil.medico.soloAdultos"))
+                TextButton(onClick = viewModel::quitarMedico, modifier = Modifier.testTag("perfil.medico.quitar")) { Text("Quitar Médico") }
+            }
+        }
         (estado as? EstadoDeCrearPerfil.Error)?.let { actual ->
             Text(TextosDePerfil.mensajeDe(actual.error), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("perfil.error"))
             OutlinedButton(
