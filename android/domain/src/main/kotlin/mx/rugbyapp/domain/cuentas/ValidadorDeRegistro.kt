@@ -26,7 +26,8 @@ class ValidadorDeRegistro {
 
         internal fun normalizarCorreo(correo: String): String = recortar(correo).lowercase()
 
-        internal fun recortar(texto: String): String = texto.trim { it.isWhitespace() }
+        /** C-03 · El recorte vive en `TextoDeUsuario`, compartido con `ValidadorDePerfil`; el comportamiento no cambia. */
+        internal fun recortar(texto: String): String = TextoDeUsuario.recortar(texto)
 
         /**
          * Formato `algo@dominio.tld`: una sola `@`, sin espacios, parte local no vacía y un dominio con al menos dos

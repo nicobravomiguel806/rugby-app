@@ -145,20 +145,20 @@ select tests.ok(tests.valor($$aviso_de_privacidad_aceptado('v0-borrador')$$),
                 'C02-S6 (CP-168a) El «No acepto» de A no cambia el aviso de B');
 reset role;
 
--- Evidencia de H-14 (§6, ronda 3): el servidor no exige el aviso vigente. A, con el aviso revocado, crea su perfil.
--- Es el residual aceptado en C-01 §3.3 (A-03); el bloqueo del aviso vive solo en la app. Si A-03 lo lleva a RLS, se invierte.
+-- Evidencia de H-14 (§6, ronda 3): antes el servidor no exigía el aviso vigente para crear el perfil (residual de
+-- C-01 §3.3, A-03). C-03 lo lleva a RLS (`perfiles_alta` exige `privado.aviso_vigente`, ADR 0009), así que la prueba
+-- se invierte: A, con el aviso revocado, ya no crea su perfil (ni con liga ni sin ella).
 insert into communities (id, name) values ('c0000000-0000-0000-0000-000000000070', 'Seguridad C-02');
 set role authenticated;
 select tests.como_en_sesion('00000000-0000-0000-0000-000000000070', 'sesion-a-r3');
 select tests.ok(tests.valor($$not aviso_de_privacidad_aceptado('v0-borrador')$$),
                 'C02-S7a (preparación) A no tiene el aviso vigente');
-do $$ begin
-  insert into profiles (id, community_id, full_name, birth_date)
-  values ('00000000-0000-0000-0000-000000000070', 'c0000000-0000-0000-0000-000000000070', 'Persona C-02', date '1990-01-01');
-  raise notice 'ok - C02-S7 (documenta H-14, residual A-03) Sin aviso vigente, el servidor deja crear el perfil: el aviso solo lo exige la app';
-exception when others then
-  raise notice 'not ok - C02-S7 (el servidor ya exige el aviso: H-14 cambió, invertir esta prueba) [%]', sqlerrm;
-end $$;
+-- C-03 H-3: se exige el error de RLS (no cualquier error). C02-S7 es la que prueba el aviso; C02-S7b solo deja fijo que
+-- con liga se niega siempre, con o sin aviso (`perfiles_alta` exige `community_id is null`; H-11).
+select tests.lanza_con($$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000070', 'Persona', 'C-02')$$,
+                       'row-level security', 'C02-S7 (C-03, cierra H-14 para el perfil) Sin aviso vigente, el servidor no deja crear el perfil sin liga');
+select tests.lanza_con($$insert into profiles (id, community_id, first_name, last_name) values ('00000000-0000-0000-0000-000000000070', 'c0000000-0000-0000-0000-000000000070', 'Persona', 'C-02')$$,
+                       'row-level security', 'C02-S7b (C-03, H-3, H-11) Con liga se niega siempre (perfiles_alta)');
 reset role;
 
 rollback;

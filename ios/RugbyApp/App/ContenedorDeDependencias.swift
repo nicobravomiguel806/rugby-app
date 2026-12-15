@@ -8,6 +8,7 @@ import Presentation
 /// SP-04: `@MainActor` porque guarda el AccesoViewModel (una sola sesión para toda la app).
 /// C-01: también el AvisoDePrivacidadViewModel y la URL del aviso.
 /// C-02: inicio con correo y recuperación de contraseña (sin revocaciones pendientes, ADR 0011).
+/// C-03: perfil (repositorio, marca de perfil confirmado de P-2, procesador y descargas de fotos) y sus ViewModels.
 @MainActor
 final class ContenedorDeDependencias {
     /// C-02 · Tope del arranque (R-2): sin red, cerrar la recuperación abandonada no bloquea más de 10 s.
@@ -19,6 +20,12 @@ final class ContenedorDeDependencias {
     private let repositorioDeConsentimiento: RepositorioDeConsentimiento
     private let repositorioDeRecuperacion: RepositorioDeRecuperacion
     private let obtenedorDeGoogle: ObtenedorDeCredencial
+    // C-03
+    private let repositorioDePerfil: RepositorioDePerfil
+    private let lectorDeFotoDePerfil: LectorDeFotoDePerfil
+    private let marcaDePerfil: MarcaDePerfilConfirmado
+    private let procesadorDeFoto: ProcesadorDeFoto = ProcesadorDeFotoImageIO()
+    private let descargadorDeFoto: DescargadorDeFotoDePrecarga
     let accesoViewModel: AccesoViewModel
     let avisoViewModel: AvisoDePrivacidadViewModel
     /// C-01 · P-5: `nil` mientras no exista la URL pública del aviso (el enlace se muestra deshabilitado).
@@ -44,9 +51,34 @@ final class ContenedorDeDependencias {
             almacen: AlmacenDeSesionKeychain(servicio: "\(bundleID).sesion")
         )
         // H-1: el decorador borra también el estado que GoogleSignIn deja en el Keychain.
-        repositorioDeSesion = RepositorioDeSesionSinRastroDeGoogle(RepositorioDeSesionSupabase(cliente: cliente))
-        self.repositorioDeRegistro = repositorioDeRegistro ?? RepositorioDeRegistroSupabase(cliente: cliente)
-        repositorioDeConsentimiento = RepositorioDeConsentimientoSupabase(cliente: cliente)
+        var repositorioDeSesion: RepositorioDeSesion = RepositorioDeSesionSinRastroDeGoogle(RepositorioDeSesionSupabase(cliente: cliente))
+        var repositorioDeRegistro: RepositorioDeRegistro = repositorioDeRegistro ?? RepositorioDeRegistroSupabase(cliente: cliente)
+        var repositorioDeConsentimiento: RepositorioDeConsentimiento = RepositorioDeConsentimientoSupabase(cliente: cliente)
+        // C-03 · Perfil (ADR 0012) y la marca de P-2 (solo el id del usuario, en UserDefaults).
+        let perfil = RepositorioDePerfilSupabase(cliente: cliente)
+        var repositorioDePerfil: RepositorioDePerfil = perfil
+        var lectorDeFotoDePerfil: LectorDeFotoDePerfil = perfil
+        var marcaDePerfil: MarcaDePerfilConfirmado = AlmacenDeMarcaDePerfil()
+        var descargadorDeFoto: DescargadorDeFotoDePrecarga = DescargadorDeFotoDeGoogle()
+        #if DEBUG
+        // C-03 · CP-177 (UI): las pruebas de UI arrancan la app con un escenario de fakes, sin red real. Solo en Debug.
+        if let escenario = EscenarioDePruebaDePerfil(entorno: ProcessInfo.processInfo.environment) {
+            repositorioDeSesion = escenario.sesion
+            repositorioDeRegistro = escenario.registro // R-31 · CP-177f: el enlace del correo, sin red real
+            repositorioDeConsentimiento = escenario.consentimiento
+            repositorioDePerfil = escenario.perfil
+            lectorDeFotoDePerfil = escenario.perfil
+            marcaDePerfil = escenario.marca
+            descargadorDeFoto = escenario.descargador
+        }
+        #endif
+        self.repositorioDeSesion = repositorioDeSesion
+        self.repositorioDeRegistro = repositorioDeRegistro
+        self.repositorioDeConsentimiento = repositorioDeConsentimiento
+        self.repositorioDePerfil = repositorioDePerfil
+        self.lectorDeFotoDePerfil = lectorDeFotoDePerfil
+        self.marcaDePerfil = marcaDePerfil
+        self.descargadorDeFoto = descargadorDeFoto
         self.repositorioDeRecuperacion = repositorioDeRecuperacion ?? RepositorioDeRecuperacionSupabase(cliente: cliente)
         obtenedorDeGoogle = ObtenedorDeCredencialGoogle(
             clientID: valor("GIDClientID"),
@@ -54,7 +86,8 @@ final class ContenedorDeDependencias {
             esquemaDeURL: esquemaDeGoogle
         )
         urlDelAviso = URL(string: valor("AvisoDePrivacidadURL")).flatMap { $0.scheme == "https" ? $0 : nil }
-        let cerrarSesion = CerrarSesionUseCase(repositorio: repositorioDeSesion)
+        // C-03 · P-2: cerrar sesión borra la marca de perfil confirmado (CP-177e).
+        let cerrarSesion = CerrarSesionUseCase(repositorio: repositorioDeSesion, marca: marcaDePerfil)
         accesoViewModel = AccesoViewModel(
             iniciarSesion: Self.iniciarSesion(obtenedorDeGoogle, repositorioDeSesion),
             obtenerSesionActual: ObtenerSesionActualUseCase(repositorio: repositorioDeSesion),
@@ -103,7 +136,7 @@ final class ContenedorDeDependencias {
     // MARK: - C-02 · Recuperación
 
     private var cerrarSesion: CerrarSesionUseCase {
-        CerrarSesionUseCase(repositorio: repositorioDeSesion)
+        CerrarSesionUseCase(repositorio: repositorioDeSesion, marca: marcaDePerfil)
     }
 
     var cerrarRecuperacionAbandonada: CerrarRecuperacionAbandonadaUseCase {
@@ -146,5 +179,34 @@ final class ContenedorDeDependencias {
 
     func enlaceInvalidoViewModel(tipo: TipoDeEnlace, correoConocido: String?) -> EnlaceInvalidoViewModel {
         EnlaceInvalidoViewModel(tipo: tipo, correoConocido: correoConocido, reenviar: ReenviarVerificacionUseCase(repositorio: repositorioDeRegistro))
+    }
+
+    // MARK: - C-03 · Perfil
+
+    /// Candado de CA-7 (P-2).
+    var hayQueCrearElPerfil: HayQueCrearElPerfilUseCase {
+        HayQueCrearElPerfilUseCase(repositorio: repositorioDePerfil, marca: marcaDePerfil)
+    }
+
+    func tiposDePerfilViewModel(precarga: DatosDePerfilPrecargados) -> TiposDePerfilViewModel {
+        TiposDePerfilViewModel(tipos: precarga.tipos)
+    }
+
+    /// Uno nuevo por cada vez que se pide el perfil: lo llenado vive solo en memoria (§3.6).
+    func crearPerfilViewModel(precarga: DatosDePerfilPrecargados) -> CrearPerfilViewModel {
+        CrearPerfilViewModel(
+            crear: CrearPerfilUseCase(validador: ValidadorDePerfil(), procesador: procesadorDeFoto,
+                                      repositorio: repositorioDePerfil, marca: marcaDePerfil),
+            descargarPrecarga: DescargarFotoDePrecargaUseCase(descargador: descargadorDeFoto),
+            precarga: precarga
+        )
+    }
+
+    func miPerfilViewModel(perfil: Perfil) -> MiPerfilViewModel {
+        MiPerfilViewModel(perfil: perfil, leerFoto: LeerFotoDePerfilUseCase(lector: lectorDeFotoDePerfil))
+    }
+
+    func precargarPerfil(_ sesion: Sesion?) -> DatosDePerfilPrecargados {
+        PrecargarPerfilUseCase().ejecutar(sesion: sesion ?? Sesion(usuarioId: "", correo: nil))
     }
 }

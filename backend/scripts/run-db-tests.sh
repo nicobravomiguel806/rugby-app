@@ -25,6 +25,8 @@ $RUN_AS "$PGBIN/pg_ctl" -D "$WORK/data" -o "-p $PORT -k $WORK -c listen_addresse
 PSQL=(psql -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 
 "${PSQL[@]}" -f "$ROOT/supabase/tests/00_auth_stub.sql"
+# C-03 · El esquema storage mínimo (bucket avatars y sus políticas, ADR 0012).
+"${PSQL[@]}" -f "$ROOT/supabase/tests/01_storage_stub.sql"
 for m in "$ROOT"/supabase/migrations/*.sql; do echo "▶ Migración $(basename "$m")"; "${PSQL[@]}" -f "$m"; done
 
 OUT="$WORK/out.txt"

@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,6 +49,14 @@ import mx.rugbyapp.domain.cuentas.CerrarRecuperacionAbandonadaUseCase
 import mx.rugbyapp.domain.cuentas.ConfirmarCorreoUseCase
 import mx.rugbyapp.domain.cuentas.ConfirmarRecuperacionDeContrasenaUseCase
 import mx.rugbyapp.domain.cuentas.ConsultarAvisoAceptadoUseCase
+import mx.rugbyapp.domain.cuentas.CrearPerfilUseCase
+import mx.rugbyapp.domain.cuentas.DatosDePerfilPrecargados
+import mx.rugbyapp.domain.cuentas.DescargarFotoDePrecargaUseCase
+import mx.rugbyapp.domain.cuentas.EstadoDelPerfil
+import mx.rugbyapp.domain.cuentas.HayQueCrearElPerfilUseCase
+import mx.rugbyapp.domain.cuentas.LeerFotoDePerfilUseCase
+import mx.rugbyapp.domain.cuentas.PrecargarPerfilUseCase
+import mx.rugbyapp.domain.cuentas.TipoDePerfil
 import mx.rugbyapp.domain.cuentas.HayQuePedirElAvisoAlArrancarUseCase
 import mx.rugbyapp.domain.cuentas.IniciarSesionConCorreoUseCase
 import mx.rugbyapp.domain.cuentas.IniciarSesionUseCase
@@ -65,7 +74,10 @@ import mx.rugbyapp.presentation.cuentas.AccesoViewModel
 import mx.rugbyapp.presentation.cuentas.AvisoDePrivacidadScreen
 import mx.rugbyapp.presentation.cuentas.AvisoDePrivacidadViewModel
 import mx.rugbyapp.presentation.cuentas.BienvenidaScreen
+import mx.rugbyapp.presentation.cuentas.CrearPerfilScreen
+import mx.rugbyapp.presentation.cuentas.CrearPerfilViewModel
 import mx.rugbyapp.presentation.cuentas.CuentaActivadaScreen
+import mx.rugbyapp.presentation.cuentas.EstadoDeCrearPerfil
 import mx.rugbyapp.presentation.cuentas.EnlaceInvalidoScreen
 import mx.rugbyapp.presentation.cuentas.EnlaceInvalidoViewModel
 import mx.rugbyapp.presentation.cuentas.EstadoDeInicioDeSesion
@@ -78,12 +90,16 @@ import mx.rugbyapp.presentation.cuentas.IniciarSesionScreen
 import mx.rugbyapp.presentation.cuentas.IniciarSesionViewModel
 import mx.rugbyapp.presentation.cuentas.NuevaContrasenaScreen
 import mx.rugbyapp.presentation.cuentas.NuevaContrasenaViewModel
-import mx.rugbyapp.presentation.cuentas.ProximamenteScreen
+import mx.rugbyapp.presentation.cuentas.MiPerfilScreen
+import mx.rugbyapp.presentation.cuentas.MiPerfilViewModel
+import mx.rugbyapp.presentation.cuentas.PerfilSinConexionScreen
 import mx.rugbyapp.presentation.cuentas.RecuperarContrasenaScreen
 import mx.rugbyapp.presentation.cuentas.RecuperarContrasenaViewModel
 import mx.rugbyapp.presentation.cuentas.RegistroScreen
 import mx.rugbyapp.presentation.cuentas.RegistroViewModel
 import mx.rugbyapp.presentation.cuentas.TipoDeEnlace
+import mx.rugbyapp.presentation.cuentas.TiposDePerfilScreen
+import mx.rugbyapp.presentation.cuentas.TiposDePerfilViewModel
 import mx.rugbyapp.presentation.cuentas.VerificaTuCorreoScreen
 import mx.rugbyapp.presentation.inicio.InicioScreen
 import mx.rugbyapp.presentation.inicio.InicioViewModel
@@ -95,6 +111,8 @@ import mx.rugbyapp.presentation.inicio.InicioViewModel
  * `rugbyapp://auth-callback` llega por el intent de arranque o por `onNewIntent` (singleTop, ADR 0008).
  * C-02 · Rutas `iniciar_sesion`, `recuperar`, `nueva_contrasena` y `enlace_invalido`; el enlace
  * `rugbyapp://recuperar-contrasena`; y el arranque serializado (PreparacionDelArranque) antes del aviso y los enlaces.
+ * C-03 · Rutas `tipos_de_perfil`, `datos_de_perfil`, `mi_perfil` y `perfil_sin_conexion` (§3.8) con el candado de CA-7
+ * después de aceptar el aviso, al arrancar y después de iniciar sesión. `proximamente` ya no existe.
  * Espejo en iOS: RugbyAppApp.swift y NavegacionDeCuenta.swift.
  */
 @AndroidEntryPoint
@@ -118,6 +136,12 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var restablecerContrasena: RestablecerContrasenaUseCase
     @Inject lateinit var cerrarRecuperacionAbandonada: CerrarRecuperacionAbandonadaUseCase
     @Inject lateinit var preparacion: PreparacionDelArranque
+    // C-03
+    @Inject lateinit var hayQueCrearElPerfil: HayQueCrearElPerfilUseCase
+    @Inject lateinit var crearPerfil: CrearPerfilUseCase
+    @Inject lateinit var precargarPerfil: PrecargarPerfilUseCase
+    @Inject lateinit var descargarFotoDePrecarga: DescargarFotoDePrecargaUseCase
+    @Inject lateinit var leerFotoDePerfil: LeerFotoDePerfilUseCase
 
     /**
      * H-5 · Qué estados ya atendió la navegación y la sesión de «Sesión iniciada». Es un ViewModel: sobrevive a la
@@ -198,6 +222,11 @@ class MainActivity : ComponentActivity() {
         var tipoDeEnlace by rememberSaveable { mutableStateOf(TipoDeEnlace.VERIFICACION.name) }
         var correoDelEnlace by rememberSaveable { mutableStateOf<String?>(null) }
         var enlaceParaNueva by remember { mutableStateOf<String?>(null) } // con el código: solo en memoria
+        // C-03 · Cada vez que se pide el perfil, ViewModels nuevos (lo llenado vive solo en memoria, §3.6).
+        var genPerfil by rememberSaveable { mutableIntStateOf(0) }
+        // R-31 · Última ruta ya atendida por `alVolverAInicio`. Sobrevive a la rotación y a la recreación.
+        var rutaAtendida by rememberSaveable { mutableStateOf<String?>(null) }
+        val alcance = rememberCoroutineScope()
 
         val inicioDeSesion: IniciarSesionViewModel = viewModel(
             key = "inicio-$genInicio",
@@ -224,6 +253,25 @@ class MainActivity : ComponentActivity() {
             },
         )
 
+        val tiposDePerfil: TiposDePerfilViewModel = viewModel(
+            key = "tipos-$genPerfil",
+            factory = viewModelFactory {
+                initializer { TiposDePerfilViewModel(eventos.precargaDelPerfil?.tipos ?: setOf(TipoDePerfil.FAN)) }
+            },
+        )
+        val datosDePerfil: CrearPerfilViewModel = viewModel(
+            key = "perfil-$genPerfil",
+            factory = viewModelFactory {
+                initializer {
+                    CrearPerfilViewModel(
+                        crearPerfil,
+                        descargarFotoDePrecarga,
+                        eventos.precargaDelPerfil ?: DatosDePerfilPrecargados("", "", setOf(TipoDePerfil.FAN), null),
+                    )
+                }
+            },
+        )
+
         // NavController exige el hilo principal; tras una llamada suspendida se vuelve a él explícitamente.
         suspend fun NavHostController.irA(ruta: String) = withContext(Dispatchers.Main.immediate) {
             navigate(ruta) {
@@ -235,6 +283,37 @@ class MainActivity : ComponentActivity() {
             aviso.reiniciar()
             navController.irA(RUTA_AVISO)
         }
+        /**
+         * C-03 · Candado de CA-7 (P-2). Sin sesión no hace nada (`null`). Sin perfil abre «¿Cómo participas?»; sin red y
+         * sin la marca, «Necesitas conexión». Con `LISTO` no navega: decide quien llama.
+         */
+        suspend fun comprobarPerfil(conocida: Sesion? = null): EstadoDelPerfil? {
+            val sesion = conocida ?: obtenerSesionActual.ejecutar() ?: return null
+            val estado = hayQueCrearElPerfil.ejecutar(sesion.usuarioId)
+            when (estado) {
+                EstadoDelPerfil.LISTO -> Unit
+                EstadoDelPerfil.HAY_QUE_CREARLO -> {
+                    eventos.precargaDelPerfil = precargarPerfil.ejecutar(sesion)
+                    withContext(Dispatchers.Main.immediate) { genPerfil++ }
+                    navController.irA(RUTA_TIPOS_DE_PERFIL)
+                }
+                EstadoDelPerfil.SIN_CONEXION -> navController.irA(RUTA_PERFIL_SIN_CONEXION)
+            }
+            return estado
+        }
+        /**
+         * R-31 · Cada vez que la cuenta vuelve a Inicio (Atrás en Cuenta activada, Verifica tu correo, Enlace inválido o
+         * cualquier otra), con sesión se pasa otra vez por el candado de CA-7. Sin sesión no hace nada; sin red y sin la
+         * marca, «Necesitas conexión». Espejo de `alVolverAInicio` en iOS (al cerrarse la hoja de Cuenta).
+         * R-37 · El mismo orden que el arranque: primero el aviso (sin red no se bloquea, §3.6), luego el perfil.
+         */
+        suspend fun alVolverAInicio() {
+            if (aviso.hayQuePedirlo(siFalla = false)) {
+                mostrarAviso()
+            } else {
+                comprobarPerfil()
+            }
+        }
         /** `cerrarHoja` (C-02, Iniciar sesión y Nueva contraseña): vuelve al Inicio provisional (§3.6). */
         suspend fun trasIniciarSesion(sesion: Sesion, desdeRegistro: Boolean, cerrarHoja: Boolean = false) {
             if (aviso.hayQuePedirlo(siFalla = true)) {
@@ -242,9 +321,20 @@ class MainActivity : ComponentActivity() {
             } else if (desdeRegistro) {
                 eventos.sesionActivada = sesion
                 navController.irA(RUTA_ACTIVADA)
-            } else if (cerrarHoja) {
+            } else if (comprobarPerfil(sesion) == EstadoDelPerfil.LISTO && cerrarHoja) {
+                // C-03 · CA-7: la misma consulta del perfil después de iniciar sesión (§3.8).
                 navController.irA(RUTA_INICIO)
             }
+        }
+        /** C-03 · La única salida de los pasos del perfil (§3.8): cierra la sesión y vuelve a Bienvenida. */
+        suspend fun cerrarSesionDesdeElPerfil() {
+            acceso.cerrarSesion()
+            generacion++
+            genInicio++
+            genPerfil++
+            eventos.precargaDelPerfil = null
+            aviso.reiniciar()
+            navController.irA(RUTA_BIENVENIDA)
         }
         suspend fun irAIniciarSesion() {
             genInicio++
@@ -270,7 +360,22 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             atenderUnaVez(EventosDeCuenta.ARRANQUE, Unit) {
                 preparacion.esperar() // C-02 · §3.6: la recuperación abandonada primero
-                if (hayQuePedirElAvisoAlArrancar.ejecutar(llegoUnEnlace = { eventos.llegoUnEnlace })) mostrarAviso()
+                if (hayQuePedirElAvisoAlArrancar.ejecutar(llegoUnEnlace = { eventos.llegoUnEnlace })) {
+                    mostrarAviso()
+                } else if (!eventos.llegoUnEnlace) {
+                    comprobarPerfil() // C-03 · CA-7: con sesión y aviso, sin perfil no se entra (§3.8)
+                }
+            }
+        }
+
+        // R-31 · Llegar a Inicio desde otra ruta. La ruta atendida se anota al terminar: si una rotación interrumpe la
+        // consulta, la composición nueva la repite; el destino que se restaura al recrear (o el del arranque, sin ruta
+        // anterior) no cuenta como volver a Inicio.
+        LaunchedEffect(navController) {
+            navController.currentBackStackEntryFlow.collect { entrada ->
+                val ruta = entrada.destination.route
+                if (ruta == RUTA_INICIO && rutaAtendida != null && rutaAtendida != RUTA_INICIO) alVolverAInicio()
+                rutaAtendida = ruta
             }
         }
 
@@ -370,10 +475,8 @@ class MainActivity : ComponentActivity() {
             val actual = estadoDelAviso
             atenderUnaVez(EventosDeCuenta.AVISO, actual) {
                 when (actual) {
-                    EstadoDelAviso.Aceptado -> {
-                        eventos.sesionActivada = obtenerSesionActual.ejecutar()
-                        navController.irA(RUTA_ACTIVADA)
-                    }
+                    // C-03 · CA-7: el perfil se crea justo después de aceptar el aviso (§3.8). Si ya existe, a Inicio.
+                    EstadoDelAviso.Aceptado -> if (comprobarPerfil() == EstadoDelPerfil.LISTO) navController.irA(RUTA_INICIO)
                     EstadoDelAviso.Rechazado -> {
                         // CA-9: sesión cerrada y nada guardado (o revocación registrada, H-6). Se vuelve a Bienvenida.
                         generacion++
@@ -382,6 +485,18 @@ class MainActivity : ComponentActivity() {
                         navController.irA(RUTA_BIENVENIDA)
                     }
                     else -> Unit
+                }
+            }
+        }
+
+        // C-03 · Creado o ya existente (CA-9): «Mi perfil».
+        val estadoDelPerfil by datosDePerfil.estado.collectAsState()
+        LaunchedEffect(estadoDelPerfil) {
+            val actual = estadoDelPerfil
+            atenderUnaVez("${EventosDeCuenta.PERFIL}-$genPerfil", actual) {
+                if (actual is EstadoDeCrearPerfil.Guardado) {
+                    eventos.perfilGuardado = actual.perfil
+                    navController.irA(RUTA_MI_PERFIL)
                 }
             }
         }
@@ -422,9 +537,38 @@ class MainActivity : ComponentActivity() {
             composable(RUTA_ACCESO) { AccesoScreen(acceso) }
             composable(RUTA_AVISO) { AvisoDePrivacidadScreen(aviso, urlDelAviso = BuildConfig.AVISO_DE_PRIVACIDAD_URL) }
             composable(RUTA_ACTIVADA) {
-                eventos.sesionActivada?.let { CuentaActivadaScreen(it, crearMiPerfil = { navController.navigate(RUTA_PROXIMAMENTE) }) }
+                eventos.sesionActivada?.let {
+                    CuentaActivadaScreen(it, crearMiPerfil = { // C-03 · el mismo camino que después del aviso (§3.8)
+                        alcance.launch { if (comprobarPerfil() == EstadoDelPerfil.LISTO) navController.irA(RUTA_INICIO) }
+                    })
+                }
             }
-            composable(RUTA_PROXIMAMENTE) { ProximamenteScreen() } // C-03 (P-10)
+            composable(RUTA_TIPOS_DE_PERFIL) {
+                TiposDePerfilScreen(
+                    tiposDePerfil,
+                    continuar = {
+                        datosDePerfil.cambiarTipos(tiposDePerfil.tipos.value)
+                        navController.navigate(RUTA_DATOS_DE_PERFIL) { launchSingleTop = true }
+                    },
+                    cerrarSesion = { alcance.launch { cerrarSesionDesdeElPerfil() } },
+                )
+            }
+            composable(RUTA_DATOS_DE_PERFIL) { CrearPerfilScreen(datosDePerfil) }
+            composable(RUTA_MI_PERFIL) {
+                eventos.perfilGuardado?.let { perfil ->
+                    val miPerfil: MiPerfilViewModel = viewModel(
+                        key = "miPerfil-$genPerfil",
+                        factory = viewModelFactory { initializer { MiPerfilViewModel(perfil, leerFotoDePerfil) } },
+                    )
+                    MiPerfilScreen(miPerfil, continuar = { alcance.launch { navController.irA(RUTA_INICIO) } })
+                }
+            }
+            composable(RUTA_PERFIL_SIN_CONEXION) {
+                PerfilSinConexionScreen(
+                    reintentar = { alcance.launch { if (comprobarPerfil() == EstadoDelPerfil.LISTO) navController.irA(RUTA_INICIO) } },
+                    cerrarSesion = { alcance.launch { cerrarSesionDesdeElPerfil() } },
+                )
+            }
         }
     }
 
@@ -436,7 +580,10 @@ class MainActivity : ComponentActivity() {
         const val RUTA_VERIFICA = "verifica"
         const val RUTA_AVISO = "aviso"
         const val RUTA_ACTIVADA = "activada"
-        const val RUTA_PROXIMAMENTE = "proximamente"
+        const val RUTA_TIPOS_DE_PERFIL = "tipos_de_perfil"
+        const val RUTA_DATOS_DE_PERFIL = "datos_de_perfil"
+        const val RUTA_MI_PERFIL = "mi_perfil"
+        const val RUTA_PERFIL_SIN_CONEXION = "perfil_sin_conexion"
         const val RUTA_INICIAR_SESION = "iniciar_sesion"
         const val RUTA_RECUPERAR = "recuperar"
         const val RUTA_NUEVA_CONTRASENA = "nueva_contrasena"

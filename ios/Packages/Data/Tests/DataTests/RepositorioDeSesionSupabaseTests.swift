@@ -190,4 +190,23 @@ final class RepositorioDeSesionSupabaseTests: XCTestCase {
 
         await esperarError(.sinConexion) { _ = try await repo.iniciarSesion(correo: "jugador@rugby.mx", contrasena: "x") }
     }
+
+    /// C-03 · P-5: la sesión de Google trae nombre, apellidos y foto para la precarga del perfil (nunca para permisos).
+    func test_CP171c_laSesionDeGoogleTraeLosDatosDeLaPrecarga() async throws {
+        let servidor = ServidorFalso()
+        servidor.responder = { _ in (200, Data("""
+        {"access_token":"at-123","token_type":"bearer","expires_in":3600,"expires_at":4102444800,"refresh_token":"rt-123",
+         "user":{"id":"8F2C0A4E-1B2D-4C3E-9F00-123456789ABC","aud":"authenticated","email":"jugador@rugby.mx",
+                 "app_metadata":{},"is_anonymous":false,
+                 "user_metadata":{"name":"Daniela Pérez López","given_name":"Daniela","family_name":" Pérez López ",
+                                  "picture":"https://lh3.googleusercontent.com/a/x=s96-c"},
+                 "created_at":"2026-11-05T00:00:00Z","updated_at":"2026-11-05T00:00:00Z"}}
+        """.utf8)) }
+
+        let sesion = try await repositorio(servidor).iniciarSesion(con: credencial, nonce: "crudo-123")
+
+        XCTAssertEqual(sesion, Sesion(usuarioId: "8f2c0a4e-1b2d-4c3e-9f00-123456789abc", correo: "jugador@rugby.mx",
+                                      nombre: "Daniela Pérez López", nombreDePila: "Daniela", apellidos: "Pérez López",
+                                      urlDeFoto: "https://lh3.googleusercontent.com/a/x=s96-c"))
+    }
 }

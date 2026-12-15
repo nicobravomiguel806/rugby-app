@@ -49,6 +49,8 @@ androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core",
 supabase-auth = { module = "io.github.jan-tennert.supabase:auth-kt", version.ref = "supabase" }
 # C-01 · Mismo paquete y versión exacta que auth-kt (AT-16): RPC del aviso y lectura de privacy_consents.
 supabase-postgrest = { module = "io.github.jan-tennert.supabase:postgrest-kt", version.ref = "supabase" }
+# C-03 · Mismo paquete y versión exacta (AT-16): fotos de perfil en el bucket privado `avatars` (ADR 0012).
+supabase-storage = { module = "io.github.jan-tennert.supabase:storage-kt", version.ref = "supabase" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }

@@ -1,6 +1,7 @@
 package mx.rugbyapp.domain.cuentas
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -51,5 +52,27 @@ class CerrarSesionUseCaseTest {
         assertEquals(listOf("borrarSesionLocal", "revocarSesionEnServidor"), bitacora.llamadas)
         assertNull(correr { repositorio.sesionActual() })
         assertTrue("el aviso no cambia", correr { ConsultarAvisoAceptadoUseCase(consentimientos).ejecutar() })
+    }
+
+    // C-03 · CP-177e (P-2): cerrar sesión borra la marca de perfil confirmado justo después de la sesión local, aunque
+    // no haya red.
+    @Test fun `CP-177e cerrar sesion borra la marca de perfil confirmado aunque no haya red`() {
+        val bitacora = Bitacora()
+        val repositorio = RepositorioFalso(bitacora, sesion).apply { errorAlRevocar = ErrorDeAutenticacion.SinConexion }
+        val marca = MarcaDePerfilFalsa("u-1", bitacora)
+
+        correr { CerrarSesionUseCase(repositorio, marca).ejecutar() }
+
+        assertEquals(listOf("borrarSesionLocal", "borrarMarca", "revocarSesionEnServidor"), bitacora.llamadas)
+        assertFalse(correr { marca.existe("u-1") })
+    }
+
+    @Test fun `CP-177e si borrar la sesion local falla la marca no se borra`() {
+        val bitacora = Bitacora()
+        val repositorio = RepositorioFalso(bitacora, sesion).apply { errorAlBorrar = ErrorDeAutenticacion.Desconocido }
+        val marca = MarcaDePerfilFalsa("u-1", bitacora)
+
+        assertThrows(ErrorDeAutenticacion.Desconocido::class.java) { correr { CerrarSesionUseCase(repositorio, marca).ejecutar() } }
+        assertEquals(listOf("borrarSesionLocal"), bitacora.llamadas)
     }
 }

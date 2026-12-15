@@ -32,7 +32,10 @@ struct RugbyAppApp: App {
                         .padding()
                 }
                 .sheet(isPresented: Binding(get: { presentarCuenta }, set: { navegacion.mostrarCuenta = $0 }),
-                       onDismiss: { hojaEnPantalla = false }) {
+                       onDismiss: {
+                           hojaEnPantalla = false
+                           Task { await navegacion.alVolverAInicio() } // R-31 · CA-7: sin perfil no se entra a Inicio
+                       }) {
                     HojaDeCuenta(navegacion: navegacion)
                         .onAppear {
                             hojaEnPantalla = true
@@ -110,6 +113,7 @@ private struct HojaDeCuenta: View {
         .onChange(of: navegacion.iniciarSesion.estado) { _, estado in navegacion.cambioEnInicioDeSesion(estado) }
         .onChange(of: navegacion.nuevaContrasena.estado) { _, estado in navegacion.cambioEnNuevaContrasena(estado) }
         .onChange(of: navegacion.enlaceInvalido.irARecuperar) { _, ir in navegacion.cambioEnEnlaceInvalido(irARecuperar: ir) }
+        .onChange(of: navegacion.crearPerfil?.estado) { _, estado in navegacion.cambioEnCrearPerfil(estado) }
     }
 
     @ViewBuilder private var raiz: some View {
@@ -133,10 +137,24 @@ private struct HojaDeCuenta: View {
             AvisoDePrivacidadView(viewModel: navegacion.aviso, urlDelAviso: navegacion.urlDelAviso)
         case .activada:
             if let sesion = navegacion.sesionActivada {
-                CuentaActivadaView(sesion: sesion) { navegacion.ruta.append(.proximamente) }
+                CuentaActivadaView(sesion: sesion) { Task { await navegacion.crearMiPerfil() } } // C-03 · §3.8
             }
-        case .proximamente:
-            ProximamenteView() // C-03 (P-10)
+        case .tiposDePerfil:
+            if let tipos = navegacion.tiposDePerfil {
+                TiposDePerfilView(viewModel: tipos, continuar: { navegacion.continuarConLosDatos() },
+                                  cerrarSesion: { Task { await navegacion.cerrarSesionDesdeElPerfil() } })
+            }
+        case .datosDePerfil:
+            if let crear = navegacion.crearPerfil {
+                CrearPerfilView(viewModel: crear)
+            }
+        case .miPerfil:
+            if let miPerfil = navegacion.miPerfil {
+                MiPerfilView(viewModel: miPerfil) { navegacion.terminarPerfil() }
+            }
+        case .perfilSinConexion:
+            PerfilSinConexionView(reintentar: { Task { await navegacion.reintentarPerfil() } },
+                                  cerrarSesion: { Task { await navegacion.cerrarSesionDesdeElPerfil() } })
         case .iniciarSesion:
             IniciarSesionView(viewModel: navegacion.iniciarSesion) {
                 navegacion.irARecuperar(correo: navegacion.iniciarSesion.correo)

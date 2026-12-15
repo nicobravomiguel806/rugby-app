@@ -61,24 +61,31 @@ insert into auth.users (id) values
 insert into communities (id, name) values
   ('c0000000-0000-0000-0000-000000000006', 'Seguridad C-01'),
   ('c0000000-0000-0000-0000-000000000007', 'Destino seguridad C-01');
-insert into profiles (id, community_id, full_name, birth_date) values
-  ('00000000-0000-0000-0000-000000000023', 'c0000000-0000-0000-0000-000000000006', 'Atacante S', date '1990-01-01'),
-  ('00000000-0000-0000-0000-000000000024', 'c0000000-0000-0000-0000-000000000006', 'Director S', date '1980-01-01'),
-  ('00000000-0000-0000-0000-000000000027', 'c0000000-0000-0000-0000-000000000007', 'Destino S', date '1985-01-01');
+insert into profiles (id, community_id, first_name, last_name, birth_date) values
+  ('00000000-0000-0000-0000-000000000023', 'c0000000-0000-0000-0000-000000000006', 'Atacante', 'S', date '1990-01-01'),
+  ('00000000-0000-0000-0000-000000000024', 'c0000000-0000-0000-0000-000000000006', 'Director', 'S', date '1980-01-01'),
+  ('00000000-0000-0000-0000-000000000027', 'c0000000-0000-0000-0000-000000000007', 'Destino', 'S', date '1985-01-01');
 insert into admin_roles (profile_id, community_id, role) values
   ('00000000-0000-0000-0000-000000000024', 'c0000000-0000-0000-0000-000000000006', 'director');
 
 -- ── AT-18 (a): otras formas de cambiar community_id ─────────────────────────────
 set role authenticated;
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000023', 'email');
-select tests.lanza_con($$insert into profiles (id, community_id, full_name, birth_date)
-                         values ('00000000-0000-0000-0000-000000000023', 'c0000000-0000-0000-0000-000000000007', 'Atacante S', date '1990-01-01')
-                         on conflict (id) do update set community_id = excluded.community_id$$,
+-- C-03 · `perfiles_alta` exige alta sin liga y con el aviso vigente: para que el upsert llegue al camino del update (y al
+-- trigger de AT-18), el atacante acepta el aviso y la fila propuesta va sin liga. La forma de antes la niega RLS (S1b).
+select public.aceptar_aviso_de_privacidad('v0-borrador', '{}');
+select tests.lanza_con($$insert into profiles (id, first_name, last_name, birth_date)
+                         values ('00000000-0000-0000-0000-000000000023', 'Atacante', 'S', date '1990-01-01')
+                         on conflict (id) do update set community_id = 'c0000000-0000-0000-0000-000000000007'$$,
                        'AT-18', 'C01-S1 (CP-161) Upsert (on conflict do update) no cambia el community_id propio');
-select tests.lanza_con($$update profiles set full_name = 'Nombre nuevo S', community_id = 'c0000000-0000-0000-0000-000000000007'
+select tests.lanza_con($$insert into profiles (id, community_id, first_name, last_name, birth_date)
+                         values ('00000000-0000-0000-0000-000000000023', 'c0000000-0000-0000-0000-000000000007', 'Atacante', 'S', date '1990-01-01')
+                         on conflict (id) do update set community_id = excluded.community_id$$,
+                       'row-level security', 'C01-S1b (CP-161, C-03) Upsert con la liga en la fila propuesta lo niega perfiles_alta');
+select tests.lanza_con($$update profiles set first_name = 'Nombre nuevo S', community_id = 'c0000000-0000-0000-0000-000000000007'
                          where id = '00000000-0000-0000-0000-000000000023'$$,
-                       'AT-18', 'C01-S2 (CP-161) Update de varias columnas (full_name + community_id) se niega completo');
-select tests.lanza_con($$update profiles set (full_name, community_id) = ('Nombre fila S', 'c0000000-0000-0000-0000-000000000007')
+                       'AT-18', 'C01-S2 (CP-161) Update de varias columnas (first_name + community_id) se niega completo');
+select tests.lanza_con($$update profiles set (first_name, community_id) = ('Nombre fila S', 'c0000000-0000-0000-0000-000000000007')
                          where id = '00000000-0000-0000-0000-000000000023'$$,
                        'AT-18', 'C01-S3 (CP-161) Update con constructor de fila se niega');
 select tests.lanza_con($$merge into profiles p
@@ -98,13 +105,13 @@ select tests.lanza_con($$update profiles set community_id = 'c0000000-0000-0000-
                        'AT-18', 'C01-S8 (CP-161) Un Director tampoco cambia su propio community_id');
 -- Control positivo: mencionar community_id sin cambiarlo (lo que hace un PATCH con la fila completa) sí se permite.
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000023', 'email');
-select tests.ok(tests.filas($$update profiles set community_id = 'c0000000-0000-0000-0000-000000000006', full_name = 'Atacante S2'
+select tests.ok(tests.filas($$update profiles set community_id = 'c0000000-0000-0000-0000-000000000006', first_name = 'Atacante S2'
                               where id = '00000000-0000-0000-0000-000000000023'$$) = 1,
-                'C01-SP1 (CP-161) Un update que repite el mismo community_id y cambia full_name sí pasa');
+                'C01-SP1 (CP-161) Un update que repite el mismo community_id y cambia first_name sí pasa');
 select tests.ok((select count(*) from profiles where community_id = 'c0000000-0000-0000-0000-000000000007') = 0,
                 'C01-S9 (CP-161) Tras los intentos, el atacante sigue sin ver a los adultos de la comunidad destino');
 reset role;
-select tests.ok((select community_id = 'c0000000-0000-0000-0000-000000000006' and full_name = 'Atacante S2'
+select tests.ok((select community_id = 'c0000000-0000-0000-0000-000000000006' and first_name = 'Atacante S2'
                  from profiles where id = '00000000-0000-0000-0000-000000000023')
                 and (select community_id from profiles where id = '00000000-0000-0000-0000-000000000024') = 'c0000000-0000-0000-0000-000000000006',
                 'C01-S1..S8 (CP-161) Los community_id siguen iguales y ningún intento dejó cambios parciales');

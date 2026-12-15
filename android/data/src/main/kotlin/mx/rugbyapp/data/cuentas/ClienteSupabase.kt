@@ -8,6 +8,8 @@ import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.storage.resumable.MemoryResumableCache
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -19,6 +21,8 @@ import java.net.URI
  * C-01 · Un solo cliente por app (ADR 0006): Auth (sesión y `code_verifier` de PKCE en el mismo almacén cifrado) y
  * Postgrest (manda el access token de ese mismo Auth). Lo comparten los repositorios de sesión, registro y
  * consentimiento. C-02 · también recuperación.
+ * C-03 · Y Storage (bucket privado `avatars`, ADR 0012), que también manda el access token de ese mismo Auth: las fotos
+ * se suben, se borran y se descargan con la sesión, nunca con URL pública.
  * Espejo en iOS: Data/Cuentas/ClienteSupabase.swift.
  */
 data class ConfiguracionDeSupabase(val url: String, val anonKey: String) {
@@ -110,6 +114,8 @@ class ClienteSupabase internal constructor(
                     enableLifecycleCallbacks = conCiclosDeVida
                 }
                 install(Postgrest)
+                // C-03 · Sin subidas reanudables: la caché en memoria evita que storage-kt escriba en SharedPreferences.
+                install(Storage) { resumable { cache = MemoryResumableCache() } }
             }
         }
     }

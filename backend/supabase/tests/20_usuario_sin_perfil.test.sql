@@ -35,11 +35,12 @@ insert into auth.users (id) values
   ('00000000-0000-0000-0000-000000000014'), ('00000000-0000-0000-0000-000000000015'),
   ('00000000-0000-0000-0000-000000000016'), ('00000000-0000-0000-0000-000000000017');
 insert into communities (id, name) values ('c0000000-0000-0000-0000-000000000003', 'Rugby SP-04');
-insert into profiles (id, community_id, full_name, birth_date) values
-  ('00000000-0000-0000-0000-000000000013', 'c0000000-0000-0000-0000-000000000003', 'Adulto SP04', date '1990-01-01'),
-  ('00000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000003', 'Menor SP04', current_date - interval '12 years'),
-  ('00000000-0000-0000-0000-000000000015', 'c0000000-0000-0000-0000-000000000003', 'Medico SP04', date '1980-01-01'),
-  ('00000000-0000-0000-0000-000000000016', 'c0000000-0000-0000-0000-000000000003', 'Tutor SP04', date '1975-01-01');
+-- C-03 · Nombre y apellidos por separado. Este archivo se revierte: las invariantes diferidas del perfil no se evalúan.
+insert into profiles (id, community_id, first_name, last_name, birth_date) values
+  ('00000000-0000-0000-0000-000000000013', 'c0000000-0000-0000-0000-000000000003', 'Adulto', 'SP04', date '1990-01-01'),
+  ('00000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000003', 'Menor', 'SP04', current_date - interval '12 years'),
+  ('00000000-0000-0000-0000-000000000015', 'c0000000-0000-0000-0000-000000000003', 'Medico', 'SP04', date '1980-01-01'),
+  ('00000000-0000-0000-0000-000000000016', 'c0000000-0000-0000-0000-000000000003', 'Tutor', 'SP04', date '1975-01-01');
 insert into profile_types values ('00000000-0000-0000-0000-000000000015', 'medico');
 insert into player_details (profile_id, position) values ('00000000-0000-0000-0000-000000000014', 'medio scrum');
 insert into teams (id, community_id, name) values ('a0000000-0000-0000-0000-000000000003', 'c0000000-0000-0000-0000-000000000003', 'Halcones');
@@ -77,17 +78,17 @@ select tests.ok((select count(*) from admin_roles) = 0,
 -- ── Usuario autenticado sin perfil: escrituras que se niegan (❌) ───────────────
 select tests.lanza($$insert into medical_records (player_id, medic_id, fitness_status) values ('00000000-0000-0000-0000-000000000014','00000000-0000-0000-0000-000000000015','apto')$$,
                    'SP04-2a Un usuario sin perfil no registra datos médicos a nombre del médico');
-select tests.lanza($$insert into profiles (id, community_id, full_name, birth_date) values ('00000000-0000-0000-0000-000000000017','c0000000-0000-0000-0000-000000000003','Suplantado','1990-01-01')$$,
+select tests.lanza($$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000017','Suplantado','SP04')$$,
                    'SP04-2b Un usuario sin perfil no crea el perfil de otra cuenta (autoría por auth.uid())');
 select tests.lanza($$insert into guardianships values ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000014','aprobada', now())$$,
                    'SP04-2c Un usuario sin perfil no registra una tutela aprobada sobre un menor');
 select tests.lanza($$insert into profile_types values ('00000000-0000-0000-0000-000000000013','medico')$$,
                    'SP04-2d Un usuario sin perfil no otorga el tipo médico a otro perfil');
-update profiles set full_name = 'Alterado' where id = '00000000-0000-0000-0000-000000000014';
+update profiles set first_name = 'Alterado' where id = '00000000-0000-0000-0000-000000000014';
 update medical_records set fitness_status = 'apto' where player_id = '00000000-0000-0000-0000-000000000014';
 delete from medical_records;
 reset role;
-select tests.ok((select full_name from profiles where id = '00000000-0000-0000-0000-000000000014') = 'Menor SP04',
+select tests.ok((select first_name from profiles where id = '00000000-0000-0000-0000-000000000014') = 'Menor',
                 'SP04-2e Un usuario sin perfil no modifica el perfil de un menor');
 select tests.ok((select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000014' and fitness_status = 'no_apto') = 1
                 and (select count(*) from medical_records where player_id in ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000014')) = 2,
@@ -109,10 +110,20 @@ select tests.como('00000000-0000-0000-0000-000000000016');
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000014') = 1
                 and (select count(*) from medical_records where player_id = '00000000-0000-0000-0000-000000000014') = 1,
                 'SP04-4c El tutor sí ve el perfil y el registro médico del menor (control positivo)');
+-- C-03 · SP04-4d cambia de sentido: el perfil se crea sin liga y con el aviso vigente; con liga se niega (C03-3a).
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-000000000012', 'role', 'authenticated',
+                  'app_metadata', json_build_object('provider', 'google'))::text, false);
+select public.aceptar_aviso_de_privacidad('v0-borrador', '{}');
+select tests.lanza($$insert into profiles (id, community_id, first_name, last_name)
+                    values ('00000000-0000-0000-0000-000000000012', 'c0000000-0000-0000-0000-000000000003', 'Nuevo', 'Google')$$,
+                   'SP04-4d2 Un usuario sin perfil no se da de alta en una liga (AT-18 b, C-03)');
+insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000012', 'Nuevo', 'Google');
+select tests.ok(true, 'SP04-4d Un usuario sin perfil crea su propio perfil sin liga (id = auth.uid(), C-03)');
+-- La liga la pone service_role (o la afiliación aprobada de E-02 / E-03); aquí, el superusuario.
+reset role;
+update profiles set community_id = 'c0000000-0000-0000-0000-000000000003' where id = '00000000-0000-0000-0000-000000000012';
+set role authenticated;
 select tests.como('00000000-0000-0000-0000-000000000012');
-insert into profiles (id, community_id, full_name, birth_date)
-values ('00000000-0000-0000-0000-000000000012', 'c0000000-0000-0000-0000-000000000003', 'Nuevo Google', date '1992-03-03');
-select tests.ok(true, 'SP04-4d Un usuario sin perfil crea su propio perfil (id = auth.uid())');
 
 -- Recién dado de alta (adulto, sin rol ni tutela): sigue sin ver al menor ni datos médicos
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000014') = 0,

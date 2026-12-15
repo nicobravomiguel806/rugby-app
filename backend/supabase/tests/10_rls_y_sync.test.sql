@@ -29,14 +29,25 @@ insert into auth.users (id) select ('00000000-0000-0000-0000-0000000000' || lpad
 insert into communities (id, name) values
   ('c0000000-0000-0000-0000-000000000001', 'Rugby Querétaro'),
   ('c0000000-0000-0000-0000-000000000002', 'Otra comunidad');
-insert into profiles (id, community_id, full_name, birth_date)
+-- C-03 · Nombre y apellidos por separado; las invariantes del perfil (al menos un tipo; foto si hay un tipo distinto
+-- de fan, y la foto existe en `avatars`) se revisan al confirmar, así que perfiles, tipos y fotos van en una transacción.
+-- 04 y 05 tienen foto porque su tipo no es fan; 09 también, para que CP-143a pueda declararse médico.
+begin;
+insert into storage.objects (bucket_id, name)
+select 'avatars', '00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0') || '/fa000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0') || '.jpg'
+from unnest(array[4, 5, 9]) i;
+insert into profiles (id, community_id, first_name, last_name, birth_date, photo_path)
 select ('00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid,
        case when i = 10 then 'c0000000-0000-0000-0000-000000000002'::uuid else 'c0000000-0000-0000-0000-000000000001'::uuid end,
-       'Usuario ' || i,
-       case when i = 7 then current_date - interval '13 years' else date '1995-05-10' end
+       'Usuario', 'Número ' || i,
+       case when i = 7 then current_date - interval '13 years' else date '1995-05-10' end,
+       case when i in (4, 5, 9) then '00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0') || '/fa000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0') || '.jpg' end
 from generate_series(1, 11) i;
 insert into profile_types values ('00000000-0000-0000-0000-000000000005', 'medico'),
                                  ('00000000-0000-0000-0000-000000000004', 'entrenador');
+insert into profile_types select ('00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'fan'
+from generate_series(1, 11) i where i not in (4, 5);
+commit;
 insert into admin_roles (profile_id, community_id, role) values
   ('00000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000001', 'masteruser'),
   ('00000000-0000-0000-0000-000000000002', 'c0000000-0000-0000-0000-000000000001', 'director');
@@ -64,6 +75,8 @@ insert into matches (id, tournament_id, home_tt_id, away_tt_id, stage) values
 insert into match_officials values
   ('e0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'arbitro'),
   ('e0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000011', 'arbitro');
+-- C-03 · Un reporte médico, para CP-143a y CP-176 (quien solo se declara médico no lo lee).
+insert into match_reports (match_id, kind) values ('e0000000-0000-0000-0000-000000000001', 'medical');
 
 -- ── Pruebas ─────────────────────────────────────────────────────────────────────
 set role authenticated;
@@ -102,9 +115,14 @@ select tests.lanza($$insert into medical_records (player_id, medic_id, fitness_s
                    'CP-142c El médico no registra datos de alguien fuera de su equipo');
 
 -- CP-143 · Escalada de privilegios
+-- C-03 · CP-143a cambia de sentido (D-1, CP-176): cualquiera se marca médico, pero eso no da acceso a datos médicos.
 select tests.como('00000000-0000-0000-0000-000000000009');
-select tests.lanza($$insert into profile_types values ('00000000-0000-0000-0000-000000000009','medico')$$,
-                   'CP-143a Nadie se autoasigna el tipo médico');
+insert into profile_types values ('00000000-0000-0000-0000-000000000009','medico');
+select tests.ok((select count(*) from profile_types where profile_id = '00000000-0000-0000-0000-000000000009' and type = 'medico') = 1
+                and (select count(*) from medical_records) = 0
+                and (select count(*) from match_reports where kind = 'medical') = 0,
+                'CP-143a Autoasignarse médico no da acceso a datos médicos (D-1)');
+delete from profile_types where profile_id = '00000000-0000-0000-0000-000000000009' and type = 'medico';
 select tests.como('00000000-0000-0000-0000-000000000002');
 select tests.lanza($$insert into admin_roles (profile_id, community_id, role) values ('00000000-0000-0000-0000-000000000009','c0000000-0000-0000-0000-000000000001','director')$$,
                    'CP-143b Un Director no puede nombrar Directores');
@@ -201,3 +219,6 @@ reset role;
 
 -- C-02 · Pruebas del agente de seguridad (ronda 1): la RPC del aviso usada por la revocación pendiente (ADR 0010). Mismo motivo que arriba.
 \ir 70_seguridad_inicio_de_sesion.test.sql
+
+-- C-03 · Perfil con tipos, fotos en Storage y D-1 (CP-174c, CP-175, CP-176). Mismo motivo que arriba.
+\ir 80_perfil.test.sql

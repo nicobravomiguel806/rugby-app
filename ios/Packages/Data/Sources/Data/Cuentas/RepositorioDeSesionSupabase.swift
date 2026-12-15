@@ -103,12 +103,22 @@ public final class RepositorioDeSesionSupabase: RepositorioDeSesion, @unchecked 
     }
 
     /// C-01 · `nombre` sale de `user_metadata`: `full_name` (registro con correo, P-4) o `name` (Google). Solo para mostrar.
+    /// C-03 · Para la precarga del perfil (P-5), nunca para permisos: `given_name` y `family_name` (Google) y la foto
+    /// (`avatar_url` o `picture`).
     static func sesion(de usuario: User) -> Sesion {
-        let nombre = [usuario.userMetadata["full_name"], usuario.userMetadata["name"]]
-            .lazy
-            .compactMap { $0?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
-        return Sesion(usuarioId: usuario.id.uuidString.lowercased(), correo: usuario.email, nombre: nombre)
+        func texto(_ claves: String...) -> String? {
+            claves.lazy
+                .compactMap { usuario.userMetadata[$0]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+        }
+        return Sesion(
+            usuarioId: usuario.id.uuidString.lowercased(),
+            correo: usuario.email,
+            nombre: texto("full_name", "name"),
+            nombreDePila: texto("given_name"),
+            apellidos: texto("family_name"),
+            urlDeFoto: texto("avatar_url", "picture")
+        )
     }
 
     static func esSinConexion(_ error: URLError) -> Bool {
