@@ -10,6 +10,8 @@ data class Perfil(
     val apellidos: String,
     val tipos: Set<TipoDePerfil>,
     val rutaDeFoto: String?,
+    /** C-05 · `null` en los perfiles creados antes de C-05: se pide al entrar (D-1). */
+    val fechaDeNacimiento: FechaCivil? = null,
 )
 
 /** Respuesta de la RPC `crear_perfil`: `creado = false` si el perfil ya existía (otro dispositivo o respuesta perdida). */
