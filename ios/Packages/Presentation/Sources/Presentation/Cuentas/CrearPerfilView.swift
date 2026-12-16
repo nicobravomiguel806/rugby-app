@@ -6,12 +6,16 @@ import Domain
 /// C-03 · «Crea tu perfil» (§3.8): foto con «Obligatoria» u «Opcional» según los tipos, Nombre y Apellidos (precargados con
 /// Google), «Guardar perfil» y, si falla, el mensaje de CA-8 con «Reintentar». El selector de fotos del sistema no pide
 /// permiso de galería. Espejo en Android: presentation/.../cuentas/CrearPerfilScreen.kt.
+/// C-05 · Suma «Fecha de nacimiento» (obligatoria) antes de «Guardar perfil»; con menos de 13 el mensaje de C-10 y
+/// «Cerrar sesión» (P-7); con 13 a 17 y Médico, «Solo para mayores de 18» y «Quitar Médico» (D-13).
 public struct CrearPerfilView: View {
     @Bindable private var viewModel: CrearPerfilViewModel
     @State private var seleccion: PhotosPickerItem?
+    private let cerrarSesion: () -> Void
 
-    public init(viewModel: CrearPerfilViewModel) {
+    public init(viewModel: CrearPerfilViewModel, cerrarSesion: @escaping () -> Void = {}) {
         self.viewModel = viewModel
+        self.cerrarSesion = cerrarSesion
     }
 
     public var body: some View {
@@ -30,6 +34,27 @@ public struct CrearPerfilView: View {
                 }
                 if let sinTipos = error(.sinTipos) {
                     Text(sinTipos).foregroundStyle(.red)
+                }
+                CampoDeFechaDeNacimiento(
+                    fecha: viewModel.fechaDeNacimiento,
+                    propuesta: viewModel.fechaPropuesta,
+                    error: [ErrorDePerfil.fechaObligatoria, .fechaFutura, .fechaFueraDeRango].compactMap(error).first,
+                    elegir: { viewModel.elegirFecha(anio: $0, mes: $1, dia: $2) }
+                )
+                if viewModel.esMenorDe13 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(TextosDePerfil.menorDe13).foregroundStyle(.red).accessibilityIdentifier("perfil.menorDe13")
+                        Button("Cerrar sesión", action: cerrarSesion).frame(minHeight: 44)
+                            .accessibilityIdentifier("perfil.menorDe13.cerrarSesion")
+                    }
+                }
+                if viewModel.muestraAvisoDeMedicoSoloAdultos {
+                    HStack {
+                        Text("Médico · Solo para mayores de 18").foregroundStyle(.red).accessibilityIdentifier("perfil.medico.soloAdultos")
+                        Spacer()
+                        Button("Quitar Médico") { viewModel.quitarMedico() }.frame(minHeight: 44)
+                            .accessibilityIdentifier("perfil.medico.quitar")
+                    }
                 }
                 if case let .error(error) = viewModel.estado {
                     VStack(alignment: .leading, spacing: 8) {

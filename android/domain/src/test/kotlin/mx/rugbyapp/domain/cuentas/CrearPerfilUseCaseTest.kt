@@ -19,14 +19,14 @@ import org.junit.Test
 class CrearPerfilUseCaseTest {
     private val foto = FotoOriginal(BytesDePrueba.heic)
 
-    private fun datos(tipos: Set<TipoDePerfil> = setOf(JUGADOR, PADRE), foto: FotoOriginal? = null) =
-        DatosDePerfil("  Daniela ", " Pérez López", tipos, foto)
+    private fun datos(tipos: Set<TipoDePerfil> = setOf(JUGADOR, PADRE), foto: FotoOriginal? = null, fecha: FechaCivil? = fechaDeAdulto) =
+        DatosDePerfil("  Daniela ", " Pérez López", tipos, foto, fecha)
 
     private fun caso(
         repositorio: RepositorioDePerfilFalso,
         procesador: ProcesadorDeFotoFalso = ProcesadorDeFotoFalso(repositorio.bitacora),
         marca: MarcaDePerfilFalsa = MarcaDePerfilFalsa(),
-    ) = CrearPerfilUseCase(ValidadorDePerfil(), procesador, repositorio, marca)
+    ) = CrearPerfilUseCase(ValidadorDePerfil(), procesador, repositorio, marca, RelojCivilFijo(hoyDePrueba))
 
     @Test fun `CP-014 perfil con Jugador y Padre se guarda con ambos tipos`() {
         val repositorio = RepositorioDePerfilFalso()
@@ -34,10 +34,10 @@ class CrearPerfilUseCaseTest {
 
         val resultado = correr { caso(repositorio, marca = marca).ejecutar(datos(foto = foto)) }
 
-        val esperado = Perfil("u-1", "Daniela", "Pérez López", setOf(JUGADOR, PADRE), "u-1/foto-1.jpg")
+        val esperado = Perfil("u-1", "Daniela", "Pérez López", setOf(JUGADOR, PADRE), "u-1/foto-1.jpg", fechaDeAdulto)
         assertEquals(Creado(esperado), resultado)
         assertEquals(listOf("perfilPropio", "procesar", "subirFoto", "crearPerfil"), repositorio.bitacora.llamadas)
-        assertEquals(listOf(DatosDePerfilNormalizados("Daniela", "Pérez López", setOf(JUGADOR, PADRE))), repositorio.datosRecibidos)
+        assertEquals(listOf(DatosDePerfilNormalizados("Daniela", "Pérez López", setOf(JUGADOR, PADRE), fechaDeAdulto)), repositorio.datosRecibidos)
         assertEquals(listOf("u-1/foto-1.jpg"), repositorio.rutasRecibidas)
         assertEquals("se sube la foto procesada, no la original", 1, repositorio.fotosSubidas.size)
         assertEquals("P-2: guarda la marca de perfil confirmado", "u-1", marca.usuarioId)
@@ -57,7 +57,7 @@ class CrearPerfilUseCaseTest {
         val repositorio = RepositorioDePerfilFalso()
 
         val e = assertThrows(ErroresDeValidacionDePerfil::class.java) {
-            correr { caso(repositorio).ejecutar(DatosDePerfil("", "x", setOf(JUGADOR))) }
+            correr { caso(repositorio).ejecutar(DatosDePerfil("", "x", setOf(JUGADOR), fechaDeNacimiento = fechaDeAdulto)) }
         }
 
         assertEquals(ErroresDeValidacionDePerfil(listOf(ErrorDePerfil.NombreInvalido, ErrorDePerfil.FotoObligatoria)), e)
@@ -158,7 +158,7 @@ class CrearPerfilUseCaseTest {
     }
 
     @Test fun `CP-174a si ya hay perfil no se sube ni se crea nada`() {
-        val existente = Perfil("u-1", "Ana", "Ruiz", setOf(FAN), null)
+        val existente = Perfil("u-1", "Ana", "Ruiz", setOf(FAN), null, fechaDeAdulto)
         val repositorio = RepositorioDePerfilFalso(guardado = existente)
         val marca = MarcaDePerfilFalsa()
 
@@ -170,7 +170,7 @@ class CrearPerfilUseCaseTest {
     }
 
     @Test fun `CP-174b carrera en la RPC devuelve el perfil del otro dispositivo y borra la foto propia`() {
-        val delOtro = Perfil("u-1", "Ana", "Ruiz", setOf(ARBITRO), "u-1/del-otro.jpg")
+        val delOtro = Perfil("u-1", "Ana", "Ruiz", setOf(ARBITRO), "u-1/del-otro.jpg", fechaDeAdulto)
         val repositorio = RepositorioDePerfilFalso().apply { otroDispositivoGanaConPerfil = delOtro }
         val marca = MarcaDePerfilFalsa()
 
@@ -190,5 +190,35 @@ class CrearPerfilUseCaseTest {
 
         assertEquals(YaExistia(delOtro), resultado)
         assertEquals(emptyList<String>(), repositorio.borradas)
+    }
+
+    // ── C-05 · CP-222a y CP-222c ──
+    @Test fun `CP-222a sin fecha es error de validacion sin tocar la red`() {
+        val repositorio = RepositorioDePerfilFalso()
+        val e = assertThrows(ErroresDeValidacionDePerfil::class.java) { correr { caso(repositorio).ejecutar(datos(tipos = setOf(FAN), fecha = null)) } }
+        assertEquals(ErroresDeValidacionDePerfil(listOf(ErrorDePerfil.FechaObligatoria)), e)
+        assertEquals(emptyList<String>(), repositorio.bitacora.llamadas)
+    }
+
+    @Test fun `CP-230 un menor que elige Medico no toca la red`() {
+        val repositorio = RepositorioDePerfilFalso()
+        val e = assertThrows(ErroresDeValidacionDePerfil::class.java) {
+            correr { caso(repositorio).ejecutar(datos(tipos = setOf(TipoDePerfil.MEDICO), foto = foto, fecha = fechaDeMenor)) }
+        }
+        assertEquals(ErroresDeValidacionDePerfil(listOf(ErrorDePerfil.MedicoMenorDeEdad)), e)
+        assertEquals(emptyList<String>(), repositorio.bitacora.llamadas)
+    }
+
+    @Test fun `CP-222c la fecha llega a la RPC`() {
+        val repositorio = RepositorioDePerfilFalso()
+        correr { caso(repositorio).ejecutar(datos(tipos = setOf(FAN), fecha = fechaDeMenor)) }
+        assertEquals(fechaDeMenor, repositorio.datosRecibidos.first().fechaDeNacimiento)
+    }
+
+    @Test fun `CP-222c si el perfil existente no tiene fecha no se guarda la marca`() {
+        val existente = Perfil("u-1", "Ana", "Ruiz", setOf(FAN), null)
+        val marca = MarcaDePerfilFalsa()
+        correr { caso(RepositorioDePerfilFalso(guardado = existente), marca = marca).ejecutar(datos(tipos = setOf(FAN))) }
+        assertNull(marca.usuarioId)
     }
 }

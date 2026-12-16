@@ -10,10 +10,12 @@ import Presentation
 /// C-02 · Iniciar sesión, Recuperar contraseña, Nueva contraseña, Enlace inválido y el arranque serializado.
 /// C-03 · El perfil (§3.8): ¿Cómo participas?, Crea tu perfil, Mi perfil y «Necesitas conexión» (P-2), con el candado de
 /// CA-7 después de aceptar el aviso, al arrancar y después de iniciar sesión. «Próximamente» ya no existe.
+/// C-05 · Gate «Tu fecha de nacimiento» después del de perfil (D-1) y las pantallas de la tutela (§3.8).
 enum PasoDeCuenta: Hashable {
     case registro, verifica, aviso, activada
     case iniciarSesion, recuperar, nuevaContrasena, enlaceInvalido
     case tiposDePerfil, datosDePerfil, miPerfil, perfilSinConexion
+    case fechaDeNacimiento, misVinculos, codigoDeVinculo, vincular, autorizarMenor, perfilDelMenor
 }
 
 @MainActor
@@ -33,6 +35,15 @@ final class NavegacionDeCuenta {
     private(set) var tiposDePerfil: TiposDePerfilViewModel?
     private(set) var crearPerfil: CrearPerfilViewModel?
     private(set) var miPerfil: MiPerfilViewModel?
+    /// C-05 · Gate de la fecha y la tutela. Viven mientras la hoja está abierta (nada se guarda en el dispositivo).
+    private(set) var fechaDeNacimiento: FechaDeNacimientoViewModel?
+    private(set) var misVinculos: MisVinculosViewModel?
+    private(set) var codigoDeVinculo: CodigoDeVinculoViewModel?
+    private(set) var vincular: VincularViewModel?
+    private(set) var autorizarMenor: AutorizarMenorViewModel?
+    private(set) var perfilDelMenor: PerfilDelMenorViewModel?
+    /// R-2 · Con sesión, perfil y fecha, la hoja «Cuenta» ofrece «Mi perfil» (y desde ahí Mis vínculos). Solo en memoria.
+    private(set) var perfilDeLaCuenta: Perfil?
     /// H-6 · Si en esta ejecución ya llegó un enlace del correo (solo en memoria).
     private(set) var llegoUnEnlace = false
     /// C-02 · Ronda 2+3: cuántos canjes de enlaces del correo se iniciaron en esta ejecución (uno por enlace).
@@ -63,7 +74,8 @@ final class NavegacionDeCuenta {
     /// del perfil (C-03, CA-7: sin perfil no se entra; la única salida es «Cerrar sesión»).
     var sinGestoParaCerrar: Bool {
         guard let ultimo = ruta.last else { return false }
-        return [.aviso, .nuevaContrasena, .tiposDePerfil, .datosDePerfil, .miPerfil, .perfilSinConexion].contains(ultimo)
+        return [.aviso, .nuevaContrasena, .tiposDePerfil, .datosDePerfil, .miPerfil, .perfilSinConexion, .fechaDeNacimiento]
+            .contains(ultimo)
     }
 
     /// C-02 · Lo primero del arranque, una sola vez. Los enlaces que lleguen esperan a que termine (§3.6).
@@ -119,8 +131,20 @@ final class NavegacionDeCuenta {
 
     func abrirCuenta() async {
         empiezaEnAcceso = await contenedor.obtenerSesionActual.ejecutar() != nil
+        perfilDeLaCuenta = nil
         ruta = []
         mostrarCuenta = true
+        // R-2: sin red o sin fecha no se ofrece «Mi perfil» (los gates de CA-7 y D-1 siguen igual).
+        guard empiezaEnAcceso, let perfil = try? await contenedor.obtenerPerfilPropio.ejecutar(),
+              perfil.fechaDeNacimiento != nil else { return }
+        perfilDeLaCuenta = perfil
+    }
+
+    /// R-2 · «Mi perfil» en la hoja «Cuenta».
+    func abrirMiPerfilDesdeCuenta() {
+        guard let perfil = perfilDeLaCuenta else { return }
+        miPerfil = contenedor.miPerfilViewModel(perfil: perfil)
+        ruta.append(.miPerfil)
     }
 
     // MARK: - Bienvenida e Iniciar sesión
@@ -310,7 +334,20 @@ final class NavegacionDeCuenta {
         let estado = await contenedor.hayQueCrearElPerfil.ejecutar(usuarioId: sesion.usuarioId)
         switch estado {
         case .listo:
-            break
+            // C-05 · D-1: después del gate de perfil, el de la fecha de nacimiento (§3.8).
+            switch await contenedor.hayQuePedirLaFechaDeNacimiento.ejecutar(usuarioId: sesion.usuarioId) {
+            case .lista:
+                break
+            case .hayQuePedirla:
+                fechaDeNacimiento = contenedor.fechaDeNacimientoViewModel()
+                ruta = [.fechaDeNacimiento]
+                mostrarCuenta = true
+                return .hayQueCrearlo
+            case .sinConexion:
+                ruta = [.perfilSinConexion]
+                mostrarCuenta = true
+                return .sinConexion
+            }
         case .hayQueCrearlo:
             let precarga = contenedor.precargarPerfil(sesion)
             tiposDePerfil = contenedor.tiposDePerfilViewModel(precarga: precarga)
@@ -348,11 +385,80 @@ final class NavegacionDeCuenta {
         if ruta.last != .datosDePerfil { ruta.append(.datosDePerfil) }
     }
 
-    /// Creado o ya existente (CA-9): «Mi perfil».
+    /// Creado o ya existente (CA-9): «Mi perfil». C-05 · Si el que ya existía no tiene fecha, primero el gate (D-1).
     func cambioEnCrearPerfil(_ estado: EstadoDeCrearPerfil?) {
         guard case let .guardado(perfil) = estado, ruta.last == .datosDePerfil else { return }
+        if perfil.fechaDeNacimiento == nil {
+            fechaDeNacimiento = contenedor.fechaDeNacimientoViewModel()
+            ruta = [.fechaDeNacimiento]
+            return
+        }
         miPerfil = contenedor.miPerfilViewModel(perfil: perfil)
         ruta = [.miPerfil]
+    }
+
+    // MARK: - C-05 · Fecha de nacimiento y tutela (§3.8)
+
+    /// Fecha guardada (o ya la tenía otro dispositivo): se vuelve a leer el perfil y se muestra «Mi perfil», donde está
+    /// la fila para vincularse.
+    func cambioEnFechaDeNacimiento(_ estado: EstadoDeFechaDeNacimiento?) async {
+        guard estado == .guardada, ruta.last == .fechaDeNacimiento else { return }
+        guard let perfil = try? await contenedor.obtenerPerfilPropio.ejecutar(), perfil.fechaDeNacimiento != nil else {
+            await reintentarPerfil()
+            return
+        }
+        miPerfil = contenedor.miPerfilViewModel(perfil: perfil)
+        ruta = [.miPerfil]
+    }
+
+    func abrirMisVinculos() {
+        guard let esAdulto = miPerfil?.esAdulto else { return }
+        misVinculos = contenedor.misVinculosViewModel(esAdulto: esAdulto)
+        ruta.append(.misVinculos)
+    }
+
+    func abrirCodigoDeVinculo() {
+        codigoDeVinculo = contenedor.codigoDeVinculoViewModel(esAdulto: misVinculos?.esAdulto ?? true)
+        ruta.append(.codigoDeVinculo)
+    }
+
+    func abrirVincular() {
+        vincular = contenedor.vincularViewModel()
+        ruta.append(.vincular)
+    }
+
+    /// Después de vincular: el tutor va a autorizar al menor; el menor vuelve a «Mis vínculos» actualizado.
+    func cambioEnVincular(_ estado: EstadoDeVincular?) async {
+        guard case let .vinculado(resultado) = estado, ruta.last == .vincular else { return }
+        ruta.removeLast()
+        let vinculo = resultado.vinculo
+        if vinculo.rol == .soyTutor {
+            abrir(vinculo)
+        } else {
+            await misVinculos?.cargar()
+        }
+    }
+
+    /// Un menor de «Mis vínculos»: si falta la autorización, «Autoriza a <nombre>»; si no, su perfil.
+    func abrir(_ vinculo: Vinculo) {
+        guard vinculo.rol == .soyTutor, vinculo.estado != .terminado else { return }
+        if vinculo.estado == .faltaAutorizacion {
+            autorizarMenor = contenedor.autorizarMenorViewModel(menor: vinculo)
+            ruta.append(.autorizarMenor)
+        } else {
+            perfilDelMenor = contenedor.perfilDelMenorViewModel(menor: vinculo)
+            ruta.append(.perfilDelMenor)
+        }
+    }
+
+    func cambioEnAutorizarMenor(_ estado: EstadoDeAutorizarMenor?) async {
+        guard estado == .autorizado, ruta.last == .autorizarMenor, let menor = autorizarMenor?.menor else { return }
+        ruta.removeLast()
+        perfilDelMenor = contenedor.perfilDelMenorViewModel(menor: Vinculo(
+            otraPersonaId: menor.otraPersonaId, nombre: menor.nombre, apellidos: menor.apellidos, rol: menor.rol,
+            estado: .autorizado, fechaDeNacimiento: menor.fechaDeNacimiento))
+        ruta.append(.perfilDelMenor)
+        await misVinculos?.cargar()
     }
 
     /// «Continuar» en Mi perfil → Inicio provisional.
@@ -381,6 +487,12 @@ final class NavegacionDeCuenta {
         tiposDePerfil = nil
         crearPerfil = nil
         miPerfil = nil
+        fechaDeNacimiento = nil
+        misVinculos = nil
+        codigoDeVinculo = nil
+        vincular = nil
+        autorizarMenor = nil
+        perfilDelMenor = nil
     }
 
     /// Se crean de nuevo los VM de la cuenta: lo escrito o marcado en memoria se olvida (CA-3).
@@ -391,6 +503,7 @@ final class NavegacionDeCuenta {
         nuevaContrasena = contenedor.nuevaContrasenaViewModel()
         aviso.reiniciar()
         olvidarPerfil()
+        perfilDeLaCuenta = nil
         empiezaEnAcceso = false
         ruta = []
     }

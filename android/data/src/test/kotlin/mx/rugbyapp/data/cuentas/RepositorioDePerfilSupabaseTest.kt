@@ -18,6 +18,7 @@ import mx.rugbyapp.data.cuentas.RespuestasDePrueba.json
 import mx.rugbyapp.domain.cuentas.CredencialNativa
 import mx.rugbyapp.domain.cuentas.DatosDePerfilNormalizados
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
+import mx.rugbyapp.domain.cuentas.FechaCivil
 import mx.rugbyapp.domain.cuentas.FormatoDeFoto
 import mx.rugbyapp.domain.cuentas.FotoProcesada
 import mx.rugbyapp.domain.cuentas.Perfil
@@ -41,7 +42,7 @@ import org.junit.Test
 class RepositorioDePerfilSupabaseTest {
     private val uid = "8f2c0a4e-1b2d-4c3e-9f00-123456789abc"
     private val nombre = "0b5d9c1e-0000-4000-8000-000000000001"
-    private val datos = DatosDePerfilNormalizados("Daniela", "Pérez López", setOf(PADRE, JUGADOR))
+    private val datos = DatosDePerfilNormalizados("Daniela", "Pérez López", setOf(PADRE, JUGADOR), FechaCivil(1990, 5, 10))
 
     private suspend fun repositorioConSesion(servidor: ServidorFalsoDePrueba): RepositorioDePerfilSupabase {
         servidor.responder = { respond(RespuestasDePrueba.sesion, HttpStatusCode.OK, json) }
@@ -67,17 +68,17 @@ class RepositorioDePerfilSupabaseTest {
         val servidor = ServidorFalsoDePrueba()
         val repo = repositorioConSesion(servidor)
         servidor.responder = {
-            respond("""[{"id":"$uid","first_name":"Daniela","last_name":"Pérez","photo_path":"$uid/x.jpg","profile_types":[{"type":"jugador"},{"type":"padre"}]}]""", HttpStatusCode.OK, json)
+            respond("""[{"id":"$uid","first_name":"Daniela","last_name":"Pérez","photo_path":"$uid/x.jpg","birth_date":"1990-05-10","profile_types":[{"type":"jugador"},{"type":"padre"}]}]""", HttpStatusCode.OK, json)
         }
 
         val perfil = repo.perfilPropio()
 
-        assertEquals(Perfil(uid, "Daniela", "Pérez", setOf(JUGADOR, PADRE), "$uid/x.jpg"), perfil)
+        assertEquals(Perfil(uid, "Daniela", "Pérez", setOf(JUGADOR, PADRE), "$uid/x.jpg", FechaCivil(1990, 5, 10)), perfil)
         val (pedido, _) = servidor.pedidos.last()
         assertEquals("GET", pedido.method.value)
         assertEquals("/rest/v1/profiles", pedido.url.encodedPath)
         assertEquals("eq.$uid", pedido.url.parameters["id"])
-        assertEquals("id,first_name,last_name,photo_path,profile_types(type)", pedido.url.parameters["select"])
+        assertEquals("id,first_name,last_name,photo_path,birth_date,profile_types(type)", pedido.url.parameters["select"])
         assertEquals("Bearer at-123", pedido.headers[HttpHeaders.Authorization])
     }
 
@@ -91,22 +92,23 @@ class RepositorioDePerfilSupabaseTest {
 
     // crearPerfil
 
-    @Test fun `CP-014 crearPerfil llama a la RPC sin usuario ni liga ni fecha`() = runTest {
+    @Test fun `CP-014 CP-222b crearPerfil llama a la RPC con la fecha y sin usuario ni liga`() = runTest {
         val servidor = ServidorFalsoDePrueba()
         val repo = repositorioConSesion(servidor)
         servidor.responder = {
-            respond("""[{"id":"$uid","first_name":"Daniela","last_name":"Pérez López","photo_path":"$uid/f.jpg","tipos":["jugador","padre"],"creado":true}]""", HttpStatusCode.OK, json)
+            respond("""[{"id":"$uid","first_name":"Daniela","last_name":"Pérez López","photo_path":"$uid/f.jpg","birth_date":"1990-05-10","tipos":["jugador","padre"],"creado":true}]""", HttpStatusCode.OK, json)
         }
 
         val guardado = repo.crearPerfil(datos, "$uid/f.jpg")
 
-        assertEquals(PerfilGuardado(Perfil(uid, "Daniela", "Pérez López", setOf(JUGADOR, PADRE), "$uid/f.jpg"), creado = true), guardado)
+        assertEquals(PerfilGuardado(Perfil(uid, "Daniela", "Pérez López", setOf(JUGADOR, PADRE), "$uid/f.jpg", FechaCivil(1990, 5, 10)), creado = true), guardado)
         val (pedido, texto) = servidor.pedidos.last()
         assertEquals("POST", pedido.method.value)
         assertEquals("/rest/v1/rpc/crear_perfil", pedido.url.encodedPath)
         assertEquals("Bearer at-123", pedido.headers[HttpHeaders.Authorization])
         val campos = cuerpo(texto)
-        assertEquals("sin usuario, liga ni fecha", setOf("p_nombre", "p_apellidos", "p_tipos", "p_foto"), campos.keys)
+        assertEquals("sin usuario ni liga", setOf("p_nombre", "p_apellidos", "p_fecha_de_nacimiento", "p_tipos", "p_foto"), campos.keys)
+        assertEquals("fecha civil AAAA-MM-DD (C-05, D-1)", "1990-05-10", campos["p_fecha_de_nacimiento"]?.jsonPrimitive?.content)
         assertEquals(listOf("jugador", "padre"), campos["p_tipos"]?.jsonArray?.map { it.jsonPrimitive.content })
         assertEquals("$uid/f.jpg", campos["p_foto"]?.jsonPrimitive?.content)
     }
@@ -153,6 +155,41 @@ class RepositorioDePerfilSupabaseTest {
         servidor.responder = { respond("""{"code":"22023","message":"foto_invalida","details":null,"hint":null}""", HttpStatusCode.BadRequest, json) }
 
         esperarError(ErrorDePerfil.Desconocido) { repo.crearPerfil(datos, "x") }
+    }
+
+    // Fecha de nacimiento (C-05)
+
+    @Test fun `CP-222d registrarFechaDeNacimiento llama a la RPC con la fecha civil`() = runTest {
+        val servidor = ServidorFalsoDePrueba()
+        val repo = repositorioConSesion(servidor)
+        servidor.responder = { respond("true", HttpStatusCode.OK, json) }
+
+        repo.registrarFechaDeNacimiento(FechaCivil(2011, 6, 1))
+
+        val (pedido, texto) = servidor.pedidos.last()
+        assertEquals("POST", pedido.method.value)
+        assertEquals("/rest/v1/rpc/registrar_fecha_de_nacimiento", pedido.url.encodedPath)
+        assertEquals("sin el usuario: auth.uid()", mapOf("p_fecha" to "2011-06-01"), cuerpo(texto).mapValues { it.value.jsonPrimitive.content })
+    }
+
+    @Test fun `CP-222d otra fecha ya guardada es FechaYaRegistrada y sin red SinConexion`() = runTest {
+        val servidor = ServidorFalsoDePrueba()
+        val repo = repositorioConSesion(servidor)
+        servidor.responder = { respond("""{"code":"22023","message":"fecha_ya_registrada","details":null,"hint":null}""", HttpStatusCode.BadRequest, json) }
+
+        esperarError(ErrorDePerfil.FechaYaRegistrada) { repo.registrarFechaDeNacimiento(FechaCivil(2011, 6, 1)) }
+        servidor.responder = { throw IOException("sin red") }
+        esperarError(ErrorDePerfil.SinConexion) { repo.registrarFechaDeNacimiento(FechaCivil(2011, 6, 1)) }
+    }
+
+    @Test fun `CP-222c un perfil sin fecha se lee con fecha nula`() = runTest {
+        val servidor = ServidorFalsoDePrueba()
+        val repo = repositorioConSesion(servidor)
+        servidor.responder = {
+            respond("""[{"id":"$uid","first_name":"Ana","last_name":"Ruiz","photo_path":null,"birth_date":null,"profile_types":[{"type":"fan"}]}]""", HttpStatusCode.OK, json)
+        }
+
+        assertNull(repo.perfilPropio()?.fechaDeNacimiento)
     }
 
     // Fotos

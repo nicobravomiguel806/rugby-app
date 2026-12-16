@@ -6,25 +6,32 @@ public struct DatosDePerfil: Equatable, Sendable {
     public let apellidos: String
     public let tipos: Set<TipoDePerfil>
     public let foto: FotoOriginal?
+    /// C-05 · Obligatoria (D-1).
+    public let fechaDeNacimiento: FechaCivil?
 
-    public init(nombre: String, apellidos: String, tipos: Set<TipoDePerfil>, foto: FotoOriginal? = nil) {
+    public init(nombre: String, apellidos: String, tipos: Set<TipoDePerfil>, foto: FotoOriginal? = nil,
+                fechaDeNacimiento: FechaCivil? = nil) {
         self.nombre = nombre
         self.apellidos = apellidos
         self.tipos = tipos
         self.foto = foto
+        self.fechaDeNacimiento = fechaDeNacimiento
     }
 }
 
-/// Nombre y apellidos sin espacios al inicio y al final (P-7) y los tipos. La foto va aparte, como ruta.
+/// Nombre y apellidos sin espacios al inicio y al final (P-7), los tipos y la fecha de nacimiento (C-05). La foto va
+/// aparte, como ruta.
 public struct DatosDePerfilNormalizados: Equatable, Sendable {
     public let nombre: String
     public let apellidos: String
     public let tipos: Set<TipoDePerfil>
+    public let fechaDeNacimiento: FechaCivil?
 
-    public init(nombre: String, apellidos: String, tipos: Set<TipoDePerfil>) {
+    public init(nombre: String, apellidos: String, tipos: Set<TipoDePerfil>, fechaDeNacimiento: FechaCivil? = nil) {
         self.nombre = nombre
         self.apellidos = apellidos
         self.tipos = tipos
+        self.fechaDeNacimiento = fechaDeNacimiento
     }
 }
 

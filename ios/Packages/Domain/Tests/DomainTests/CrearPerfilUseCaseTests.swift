@@ -6,8 +6,9 @@ import XCTest
 final class CrearPerfilUseCaseTests: XCTestCase {
     private let foto = FotoOriginal(bytes: BytesDePrueba.heic)
 
-    private func datos(tipos: Set<TipoDePerfil> = [.jugador, .padre], foto: FotoOriginal? = nil) -> DatosDePerfil {
-        DatosDePerfil(nombre: "  Daniela ", apellidos: " Pérez López", tipos: tipos, foto: foto)
+    private func datos(tipos: Set<TipoDePerfil> = [.jugador, .padre], foto: FotoOriginal? = nil,
+                       fecha: FechaCivil? = fechaDeAdulto) -> DatosDePerfil {
+        DatosDePerfil(nombre: "  Daniela ", apellidos: " Pérez López", tipos: tipos, foto: foto, fechaDeNacimiento: fecha)
     }
 
     private func caso(
@@ -16,7 +17,7 @@ final class CrearPerfilUseCaseTests: XCTestCase {
         marca: MarcaDePerfilFalsa = MarcaDePerfilFalsa()
     ) -> CrearPerfilUseCase {
         CrearPerfilUseCase(validador: ValidadorDePerfil(), procesador: procesador ?? ProcesadorDeFotoFalso(bitacora: repositorio.bitacora),
-                           repositorio: repositorio, marca: marca)
+                           repositorio: repositorio, marca: marca, reloj: RelojCivilFijo(hoyDePrueba))
     }
 
     private func error(_ bloque: () async throws -> ResultadoDeCrearPerfil,
@@ -37,11 +38,12 @@ final class CrearPerfilUseCaseTests: XCTestCase {
         let resultado = try await caso(repositorio, marca: marca).ejecutar(datos(foto: foto))
 
         let esperado = Perfil(usuarioId: "u-1", nombre: "Daniela", apellidos: "Pérez López", tipos: [.jugador, .padre],
-                              rutaDeFoto: "u-1/foto-1.jpg")
+                              rutaDeFoto: "u-1/foto-1.jpg", fechaDeNacimiento: fechaDeAdulto)
         XCTAssertEqual(resultado, .creado(esperado))
         XCTAssertEqual(repositorio.bitacora.llamadas, ["perfilPropio", "procesar", "subirFoto", "crearPerfil"])
         XCTAssertEqual(repositorio.datosRecibidos,
-                       [DatosDePerfilNormalizados(nombre: "Daniela", apellidos: "Pérez López", tipos: [.jugador, .padre])])
+                       [DatosDePerfilNormalizados(nombre: "Daniela", apellidos: "Pérez López", tipos: [.jugador, .padre],
+                                                  fechaDeNacimiento: fechaDeAdulto)])
         XCTAssertEqual(repositorio.rutasRecibidas, ["u-1/foto-1.jpg"])
         XCTAssertEqual(repositorio.fotosSubidas.count, 1, "se sube la foto procesada, no la original")
         XCTAssertEqual(marca.usuarioId, "u-1", "P-2: guarda la marca de perfil confirmado")
@@ -61,7 +63,8 @@ final class CrearPerfilUseCaseTests: XCTestCase {
     func test_CP015_datosInvalidosNoTocanLaRed() async {
         let repositorio = RepositorioDePerfilFalso()
 
-        let e = await error { try await caso(repositorio).ejecutar(DatosDePerfil(nombre: "", apellidos: "x", tipos: [.jugador])) }
+        let e = await error { try await caso(repositorio).ejecutar(DatosDePerfil(nombre: "", apellidos: "x", tipos: [.jugador],
+                                                                                    fechaDeNacimiento: fechaDeAdulto)) }
 
         XCTAssertEqual(e as? ErroresDeValidacionDePerfil, ErroresDeValidacionDePerfil(errores: [.nombreInvalido, .fotoObligatoria]))
         XCTAssertEqual(repositorio.bitacora.llamadas, [])
@@ -170,7 +173,8 @@ final class CrearPerfilUseCaseTests: XCTestCase {
     }
 
     func test_CP174a_siYaHayPerfilNoSeSubeNiSeCreaNada() async throws {
-        let existente = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.fan], rutaDeFoto: nil)
+        let existente = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.fan], rutaDeFoto: nil,
+                               fechaDeNacimiento: fechaDeAdulto)
         let repositorio = RepositorioDePerfilFalso(guardado: existente)
         let marca = MarcaDePerfilFalsa()
 
@@ -182,7 +186,8 @@ final class CrearPerfilUseCaseTests: XCTestCase {
     }
 
     func test_CP174b_carreraEnLaRPCDevuelveElPerfilDelOtroDispositivoYBorraLaFotoPropia() async throws {
-        let delOtro = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.arbitro], rutaDeFoto: "u-1/del-otro.jpg")
+        let delOtro = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.arbitro], rutaDeFoto: "u-1/del-otro.jpg",
+                             fechaDeNacimiento: fechaDeAdulto)
         let repositorio = RepositorioDePerfilFalso()
         repositorio.otroDispositivoGanaConPerfil = delOtro
         let marca = MarcaDePerfilFalsa()
@@ -204,5 +209,33 @@ final class CrearPerfilUseCaseTests: XCTestCase {
 
         XCTAssertEqual(resultado, .yaExistia(delOtro))
         XCTAssertEqual(repositorio.borradas, [])
+    }
+
+    // ── C-05 · CP-222a y CP-222c ──
+    func test_CP222a_sinFechaEsErrorDeValidacionSinTocarLaRed() async {
+        let repositorio = RepositorioDePerfilFalso()
+        let e = await error { try await caso(repositorio).ejecutar(datos(tipos: [.fan], fecha: nil)) }
+        XCTAssertEqual(e as? ErroresDeValidacionDePerfil, ErroresDeValidacionDePerfil(errores: [.fechaObligatoria]))
+        XCTAssertEqual(repositorio.bitacora.llamadas, [])
+    }
+
+    func test_CP230_unMenorQueEligeMedicoNoTocaLaRed() async {
+        let repositorio = RepositorioDePerfilFalso()
+        let e = await error { try await caso(repositorio).ejecutar(datos(tipos: [.medico], foto: foto, fecha: fechaDeMenor)) }
+        XCTAssertEqual(e as? ErroresDeValidacionDePerfil, ErroresDeValidacionDePerfil(errores: [.medicoMenorDeEdad]))
+        XCTAssertEqual(repositorio.bitacora.llamadas, [])
+    }
+
+    func test_CP222c_laFechaLlegaALaRPC() async throws {
+        let repositorio = RepositorioDePerfilFalso()
+        _ = try await caso(repositorio).ejecutar(datos(tipos: [.fan], fecha: fechaDeMenor))
+        XCTAssertEqual(repositorio.datosRecibidos.first?.fechaDeNacimiento, fechaDeMenor)
+    }
+
+    func test_CP222c_siElPerfilExistenteNoTieneFechaNoSeGuardaLaMarca() async throws {
+        let existente = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.fan], rutaDeFoto: nil)
+        let marca = MarcaDePerfilFalsa()
+        _ = try await caso(RepositorioDePerfilFalso(guardado: existente), marca: marca).ejecutar(datos(tipos: [.fan]))
+        XCTAssertNil(marca.usuarioId)
     }
 }

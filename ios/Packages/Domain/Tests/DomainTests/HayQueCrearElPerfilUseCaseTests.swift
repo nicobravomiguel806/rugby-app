@@ -4,7 +4,8 @@ import XCTest
 /// C-03 · CP-177a-d: sin perfil no se entra a la app (CA-7) y el arranque sin red (P-2).
 /// Mismos casos que android/domain/src/test/kotlin/mx/rugbyapp/domain/cuentas/HayQueCrearElPerfilUseCaseTest.kt.
 final class HayQueCrearElPerfilUseCaseTests: XCTestCase {
-    private let perfil = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.fan], rutaDeFoto: nil)
+    private let perfil = Perfil(usuarioId: "u-1", nombre: "Ana", apellidos: "Ruiz", tipos: [.fan], rutaDeFoto: nil,
+                                fechaDeNacimiento: fechaDeAdulto)
 
     func test_CP177a_trasAceptarElAvisoUnaCuentaNuevaTieneQueCrearElPerfil() async {
         let estado = await HayQueCrearElPerfilUseCase(repositorio: RepositorioDePerfilFalso(), marca: MarcaDePerfilFalsa())

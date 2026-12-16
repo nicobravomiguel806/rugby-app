@@ -7,9 +7,12 @@ import Domain
 public struct MiPerfilView: View {
     private let viewModel: MiPerfilViewModel
     private let continuar: () -> Void
+    private let vincular: () -> Void
 
-    public init(viewModel: MiPerfilViewModel, continuar: @escaping () -> Void) {
+    /// C-05 · `vincular` abre «Mis vínculos» (§3.8).
+    public init(viewModel: MiPerfilViewModel, vincular: @escaping () -> Void = {}, continuar: @escaping () -> Void) {
         self.viewModel = viewModel
+        self.vincular = vincular
         self.continuar = continuar
     }
 
@@ -39,6 +42,14 @@ public struct MiPerfilView: View {
                             .accessibilityIdentifier("miPerfil.tipo.\(tipo.rawValue)")
                     }
                 }
+                if let aviso = viewModel.avisoDelMenor {
+                    Text(aviso).font(.callout).multilineTextAlignment(.center).accessibilityIdentifier("miPerfil.avisoDelMenor")
+                }
+                if let fila = viewModel.filaDeVincular {
+                    Button(action: vincular) { Text(fila).frame(maxWidth: .infinity, minHeight: 44) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("miPerfil.vincular")
+                }
                 Button(action: continuar) { Text("Continuar").frame(maxWidth: .infinity, minHeight: 44) }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("miPerfil.continuar")
@@ -47,6 +58,9 @@ public struct MiPerfilView: View {
         }
         .navigationTitle("Mi perfil")
         .navigationBarBackButtonHidden(true)
-        .task { await viewModel.cargarFoto() }
+        .task {
+            await viewModel.cargarFoto()
+            await viewModel.cargarEstadoDelMenor()
+        }
     }
 }

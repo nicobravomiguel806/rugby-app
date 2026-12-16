@@ -24,7 +24,9 @@ import mx.rugbyapp.data.cuentas.RepositorioDeConsentimientoSupabase
 import mx.rugbyapp.data.cuentas.RepositorioDePerfilSupabase
 import mx.rugbyapp.data.cuentas.RepositorioDeRecuperacionSupabase
 import mx.rugbyapp.data.cuentas.RepositorioDeRegistroSupabase
+import mx.rugbyapp.data.cuentas.RelojCivilDelSistema
 import mx.rugbyapp.data.cuentas.RepositorioDeSesionSupabase
+import mx.rugbyapp.data.cuentas.RepositorioDeTutelaSupabase
 import mx.rugbyapp.data.rules.RepositorioDeReglasPorDefecto
 import mx.rugbyapp.domain.cuentas.DescargadorDeFotoDePrecarga
 import mx.rugbyapp.domain.cuentas.GeneradorDeNonce
@@ -36,7 +38,9 @@ import mx.rugbyapp.domain.cuentas.RepositorioDeConsentimiento
 import mx.rugbyapp.domain.cuentas.RepositorioDePerfil
 import mx.rugbyapp.domain.cuentas.RepositorioDeRecuperacion
 import mx.rugbyapp.domain.cuentas.RepositorioDeRegistro
+import mx.rugbyapp.domain.cuentas.RelojCivil
 import mx.rugbyapp.domain.cuentas.RepositorioDeSesion
+import mx.rugbyapp.domain.cuentas.RepositorioDeTutela
 import mx.rugbyapp.domain.rules.RepositorioDeReglas
 
 /** Liga los puertos de Domain con sus implementaciones de :data (ADR 0005). Espejo de ContenedorDeDependencias en iOS. */
@@ -94,6 +98,14 @@ object ModuloDeDatos {
     @Provides @Singleton
     fun descargadorDeFoto(): DescargadorDeFotoDePrecarga =
         conEscenario<DescargadorDeFotoDePrecarga>(DescargadorDeFotoDeGoogle()) { it.descargador }
+
+    // C-05 · Tutela (ADR 0015) y el «hoy» de la CDMX (P-6).
+    @Provides @Singleton
+    fun repositorioDeTutela(cliente: ClienteSupabase): RepositorioDeTutela =
+        conEscenario<RepositorioDeTutela>(RepositorioDeTutelaSupabase(cliente)) { it.tutela }
+
+    @Provides @Singleton
+    fun relojCivil(): RelojCivil = conEscenario<RelojCivil>(RelojCivilDelSistema()) { it.reloj }
 
     @Provides
     fun procesadorDeFoto(): ProcesadorDeFoto = ProcesadorDeFotoAndroid()

@@ -27,6 +27,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import mx.rugbyapp.domain.cuentas.DatosDePerfilNormalizados
 import mx.rugbyapp.domain.cuentas.ErrorDePerfil
+import mx.rugbyapp.domain.cuentas.FechaCivil
 import mx.rugbyapp.domain.cuentas.FotoProcesada
 import mx.rugbyapp.domain.cuentas.LectorDeFotoDePerfil
 import mx.rugbyapp.domain.cuentas.Perfil
@@ -41,13 +42,16 @@ import mx.rugbyapp.domain.cuentas.TipoDePerfil
  * - subirFoto: primero borra las fotos huérfanas de su carpeta (criterio del PO por H-2/H-10: el cupo de `avatars_alta`
  *   es de 3 objetos y una foto huérfana nunca la usa el perfil, porque todavía no existe), y después sube el JPEG ya
  *   procesado a `avatars/<uid>/<uuid>.jpg` con `upsert = false` (cada intento, un nombre nuevo).
- * - crearPerfil: RPC `crear_perfil(p_nombre, p_apellidos, p_tipos, p_foto)`. Nunca envía el usuario, la liga ni la
- *   fecha: el servidor usa `auth.uid()`. `creado = false` si el perfil ya existía (CA-9).
+ * - crearPerfil: RPC `crear_perfil(p_nombre, p_apellidos, p_fecha_de_nacimiento, p_tipos, p_foto)`. Nunca envía el
+ *   usuario ni la liga: el servidor usa `auth.uid()`. `creado = false` si el perfil ya existía (CA-9).
+ *   C-05: la fecha de nacimiento va como «AAAA-MM-DD» (D-1); el servidor la valida otra vez (D-3, P-7).
+ * - registrarFechaDeNacimiento (C-05): RPC `registrar_fecha_de_nacimiento(p_fecha)` para perfiles sin fecha. Misma
+ *   fecha = sin cambio (idempotente); otra fecha ya guardada → `fecha_ya_registrada` (D-10).
  * - borrarFoto: `delete` en `avatars` (la política `avatars_baja` nunca deja borrar la foto del perfil).
  * - leer (LectorDeFotoDePerfil): descarga autenticada con la sesión, sin URL pública ni firmada (CA-6).
  * Errores: sin red → SinConexion; sin sesión → SinSesion (sin tocar la red); RLS al crear (`perfiles_alta` exige el
  * aviso vigente) → AvisoNoAceptado; lo demás (incluidos `sin_tipos`, `foto_obligatoria`, `foto_invalida`, que Domain
- * ya valida) → Desconocido. supabase-kt 3.0.2 no expone el `code` de PostgREST: se reconoce por el mensaje (ADR 0009).
+ * ya valida) → Desconocido; C-05: `fecha_ya_registrada` → FechaYaRegistrada. supabase-kt 3.0.2 no expone el `code` de PostgREST: se reconoce por el mensaje (ADR 0009).
  */
 class RepositorioDePerfilSupabase internal constructor(
     private val cliente: ClienteSupabase,
@@ -60,7 +64,7 @@ class RepositorioDePerfilSupabase internal constructor(
         val (supabase, uid) = conSesion()
         return ejecutar {
             supabase.from("profiles")
-                .select(Columns.raw("id,first_name,last_name,photo_path,profile_types(type)")) {
+                .select(Columns.raw("id,first_name,last_name,photo_path,birth_date,profile_types(type)")) {
                     filter { eq("id", uid) }
                     limit(1)
                 }
@@ -96,12 +100,19 @@ class RepositorioDePerfilSupabase internal constructor(
             val fila = supabase.postgrest.rpc("crear_perfil", buildJsonObject {
                 put("p_nombre", datos.nombre)
                 put("p_apellidos", datos.apellidos)
+                // `null` explícito sin fecha: el servidor responde fecha_obligatoria.
+                put("p_fecha_de_nacimiento", datos.fechaDeNacimiento?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
                 putJsonArray("p_tipos") { tipos.forEach { add(it) } }
                 put("p_foto", rutaDeFoto?.let(::JsonPrimitive) ?: JsonNull) // `null` explícito: Fan sin foto
             }).decodeList<JsonObject>().firstOrNull() ?: throw ErrorDePerfil.Desconocido
             val crudos = (fila["tipos"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }
             PerfilGuardado(perfilDe(fila, crudos), creado = fila["creado"]?.jsonPrimitive?.booleanOrNull == true)
         }
+    }
+
+    override suspend fun registrarFechaDeNacimiento(fecha: FechaCivil) {
+        val (supabase, _) = conSesion()
+        ejecutar { supabase.postgrest.rpc("registrar_fecha_de_nacimiento", buildJsonObject { put("p_fecha", fecha.toString()) }) }
     }
 
     override suspend fun borrarFoto(ruta: String) {
@@ -156,12 +167,18 @@ class RepositorioDePerfilSupabase internal constructor(
             apellidos = fila["last_name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             tipos = tipos.mapNotNull { crudo -> TipoDePerfil.entries.firstOrNull { it.valorCrudo == crudo } }.toSet(),
             rutaDeFoto = (fila["photo_path"] as? JsonPrimitive)?.contentOrNull,
+            fechaDeNacimiento = (fila["birth_date"] as? JsonPrimitive)?.contentOrNull?.let(FechaCivil::desdeISO),
         )
 
         fun traducir(e: Throwable): ErrorDePerfil = when (e) {
             is ErrorDePerfil -> e
             // `perfiles_alta` exige el aviso vigente: sin él, RLS niega el alta del perfil.
-            is RestException -> if (e.error.contains("row-level security")) ErrorDePerfil.AvisoNoAceptado else ErrorDePerfil.Desconocido
+            is RestException -> when {
+                e.error.contains("row-level security") -> ErrorDePerfil.AvisoNoAceptado
+                // C-05 · Otro dispositivo guardó otra fecha antes (D-10).
+                e.error.startsWith("fecha_ya_registrada") -> ErrorDePerfil.FechaYaRegistrada
+                else -> ErrorDePerfil.Desconocido
+            }
             is HttpRequestException, is IOException -> ErrorDePerfil.SinConexion
             else -> ErrorDePerfil.Desconocido
         }

@@ -7,7 +7,19 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.intercepted
 import kotlinx.coroutines.delay
 import mx.rugbyapp.app.BuildConfig
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import mx.rugbyapp.domain.cuentas.CodigoDeVinculo
+import mx.rugbyapp.domain.cuentas.CodigoGenerado
 import mx.rugbyapp.domain.cuentas.CredencialNativa
+import mx.rugbyapp.domain.cuentas.EstadoDelVinculo
+import mx.rugbyapp.domain.cuentas.FechaCivil
+import mx.rugbyapp.domain.cuentas.RelojCivil
+import mx.rugbyapp.domain.cuentas.RepositorioDeTutela
+import mx.rugbyapp.domain.cuentas.ResultadoDeVincular
+import mx.rugbyapp.domain.cuentas.RolEnVinculo
+import mx.rugbyapp.domain.cuentas.Vinculo
 import mx.rugbyapp.domain.cuentas.DatosDePerfilNormalizados
 import mx.rugbyapp.domain.cuentas.DatosDeRegistro
 import mx.rugbyapp.domain.cuentas.DescargadorDeFotoDePrecarga
@@ -38,16 +50,31 @@ import mx.rugbyapp.domain.cuentas.TipoDePerfil
  * Escenarios: `sinPerfil`, `conPerfil`, `sinRed`, `sinRedConMarca`, `avisoPendiente` y `registroConCorreo` (R-31: sin
  * sesión al arrancar, aviso aceptado en el formulario y sin perfil; el enlace del correo `rugbyapp://auth-callback?code=…`
  * abre la sesión). En todos, un enlace con error es Enlace inválido.
+ * C-05 · `conPerfil` ya tiene fecha de nacimiento (adulto). `conPerfilSinFecha`: perfil de antes de C-05 (pide la fecha,
+ * D-1). `menorSinFecha`: igual, pero el servidor del escenario guarda la fecha de un menor de 15 sin importar la elegida
+ * (las pruebas de UI no manejan el selector de fecha). La tutela y el reloj del escenario responden sin red real.
  */
 class EscenarioDePruebaDePerfil(nombre: String) {
     private val usuario = Sesion("u-escenario", "daniela@ejemplo.mx", "Daniela Pérez", nombreDePila = "Daniela", apellidos = "Pérez López")
-    private val existente = Perfil(usuario.usuarioId, "Daniela", "Pérez López", setOf(TipoDePerfil.FAN), null)
+    val reloj: RelojCivil = RelojCivil {
+        val hoy = LocalDate.now(ZoneId.of("America/Mexico_City"))
+        FechaCivil(hoy.year, hoy.monthValue, hoy.dayOfMonth)
+    }
+    private val existente = Perfil(
+        usuario.usuarioId, "Daniela", "Pérez López", setOf(TipoDePerfil.FAN), null,
+        if (nombre == "conPerfil") FechaCivil(1990, 5, 10) else null,
+    )
 
     private val sesionDeEscenario = SesionDeEscenario(if (nombre == "registroConCorreo") null else usuario)
     val sesion: RepositorioDeSesion = sesionDeEscenario
     val registro: RepositorioDeRegistro = RegistroDeEscenario(sesionDeEscenario, usuario)
     val consentimiento: RepositorioDeConsentimiento = ConsentimientoDeEscenario(aceptado = nombre != "avisoPendiente")
-    val perfil = PerfilDeEscenario(if (nombre == "conPerfil") existente else null, sinRed = nombre.startsWith("sinRed"))
+    val perfil = PerfilDeEscenario(
+        if (nombre in setOf("conPerfil", "conPerfilSinFecha", "menorSinFecha")) existente else null,
+        sinRed = nombre.startsWith("sinRed"),
+        fechaQueGuardaElServidor = if (nombre == "menorSinFecha") reloj.hoyEnMexico().let { FechaCivil(it.anio - 15, it.mes, minOf(it.dia, 28)) } else null,
+    )
+    val tutela: RepositorioDeTutela = TutelaDeEscenario()
     val marca: MarcaDePerfilConfirmado = MarcaDeEscenario(if (nombre == "sinRedConMarca") usuario.usuarioId else null)
     val descargador: DescargadorDeFotoDePrecarga = object : DescargadorDeFotoDePrecarga {
         override suspend fun descargar(url: String): FotoOriginal = throw ErrorDePerfil.SinConexion
@@ -106,17 +133,38 @@ private class ConsentimientoDeEscenario(@Volatile private var aceptado: Boolean)
     override suspend fun revocarAviso(version: String) { aceptado = false }
 }
 
-class PerfilDeEscenario(@Volatile private var existente: Perfil?, private val sinRed: Boolean) : RepositorioDePerfil, LectorDeFotoDePerfil {
+class PerfilDeEscenario(
+    @Volatile private var existente: Perfil?,
+    private val sinRed: Boolean,
+    private val fechaQueGuardaElServidor: FechaCivil? = null,
+) : RepositorioDePerfil, LectorDeFotoDePerfil {
     override suspend fun perfilPropio(): Perfil? = if (sinRed) throw ErrorDePerfil.SinConexion else existente
     override suspend fun subirFoto(foto: FotoProcesada) = "u-escenario/foto.jpg"
     override suspend fun crearPerfil(datos: DatosDePerfilNormalizados, rutaDeFoto: String?): PerfilGuardado {
         existente?.let { return PerfilGuardado(it, creado = false) }
-        val nuevo = Perfil("u-escenario", datos.nombre, datos.apellidos, datos.tipos, rutaDeFoto)
+        val nuevo = Perfil("u-escenario", datos.nombre, datos.apellidos, datos.tipos, rutaDeFoto, datos.fechaDeNacimiento)
         existente = nuevo
         return PerfilGuardado(nuevo, creado = true)
     }
     override suspend fun borrarFoto(ruta: String) {}
     override suspend fun leer(ruta: String): ByteArray = throw ErrorDePerfil.SinConexion
+    override suspend fun registrarFechaDeNacimiento(fecha: FechaCivil) {
+        if (sinRed) throw ErrorDePerfil.SinConexion
+        existente = existente?.copy(fechaDeNacimiento = fechaQueGuardaElServidor ?: fecha)
+    }
+}
+
+/** C-05 · Tutela sin red real: sin vínculos, un código fijo que vence en 48 h y cualquier código válido vincula a un menor. */
+private class TutelaDeEscenario : RepositorioDeTutela {
+    override suspend fun generarCodigo() = CodigoGenerado(CodigoDeVinculo.desde("K7M2QX"), Instant.now().plusSeconds(48 * 3600))
+    override suspend fun vincular(codigo: CodigoDeVinculo): ResultadoDeVincular = ResultadoDeVincular.Vinculados(
+        Vinculo("m-escenario", "Mateo", "Ruiz", RolEnVinculo.SOY_TUTOR, EstadoDelVinculo.FALTA_AUTORIZACION, FechaCivil(2011, 6, 1)),
+    )
+    override suspend fun autorizar(menorId: String, versionDelAviso: String) = true
+    override suspend fun misVinculos(): List<Vinculo> = emptyList()
+    override suspend fun corregirFecha(menorId: String, fecha: FechaCivil) {}
+    override suspend fun rutaDeFotoDelMenor(menorId: String): String? = null
+    override suspend fun aprobarFoto(menorId: String, ruta: String) {}
 }
 
 private class MarcaDeEscenario(@Volatile private var usuarioId: String?) : MarcaDePerfilConfirmado {

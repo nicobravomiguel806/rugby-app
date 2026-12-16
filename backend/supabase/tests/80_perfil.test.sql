@@ -83,7 +83,8 @@ grant execute on all functions in schema tests to authenticated, anon, service_r
 -- 80 nuevo con aviso (Google) · 81 nuevo con aviso (correo) · 82 sin aviso · 83 aviso revocado · 84 atacante con aviso
 -- 85 víctima sin perfil, con una foto en su carpeta · 86 y 87 aficionados sin liga (86 con foto) · 88 adulto de la liga A
 -- con foto · 89 adulto de la liga B · 90 adulto de la liga A sin foto · 91 menor de la liga A (jugador, con foto)
--- 92 aficionado sin liga con foto (se declara médico y árbitro)
+-- 92 aficionado adulto sin liga con foto (se declara médico y árbitro; C-05: con fecha de adulto, D-13)
+-- C-05 · 91 tiene 15 años (D-3: nadie con menos de 13 tiene perfil); las RPC llevan la fecha de nacimiento.
 insert into auth.users (id) select ('00000000-0000-0000-0000-0000000000' || i)::uuid from generate_series(80, 92) i;
 insert into communities (id, name) values ('c0000000-0000-0000-0000-000000000008', 'Liga A C-03'), ('c0000000-0000-0000-0000-000000000009', 'Liga B C-03');
 insert into storage.objects (bucket_id, name) values
@@ -95,8 +96,8 @@ insert into profiles (id, community_id, first_name, last_name, birth_date, photo
   ('00000000-0000-0000-0000-000000000088', 'c0000000-0000-0000-0000-000000000008', 'Adulto', 'Liga A', date '1990-01-01', '00000000-0000-0000-0000-000000000088/fa000000-0000-0000-0000-000000000088.jpg'),
   ('00000000-0000-0000-0000-000000000089', 'c0000000-0000-0000-0000-000000000009', 'Adulto', 'Liga B', date '1990-01-01', '00000000-0000-0000-0000-000000000089/fa000000-0000-0000-0000-000000000089.jpg'),
   ('00000000-0000-0000-0000-000000000090', 'c0000000-0000-0000-0000-000000000008', 'Otro adulto', 'Liga A', date '1991-01-01', null),
-  ('00000000-0000-0000-0000-000000000091', 'c0000000-0000-0000-0000-000000000008', 'Menor', 'Liga A', current_date - interval '12 years', '00000000-0000-0000-0000-000000000091/fa000000-0000-0000-0000-000000000091.jpg'),
-  ('00000000-0000-0000-0000-000000000092', null, 'Declara', 'Médico', null, '00000000-0000-0000-0000-000000000092/fa000000-0000-0000-0000-000000000092.jpg');
+  ('00000000-0000-0000-0000-000000000091', 'c0000000-0000-0000-0000-000000000008', 'Menor', 'Liga A', (privado.hoy_en_mexico() - interval '15 years')::date, '00000000-0000-0000-0000-000000000091/fa000000-0000-0000-0000-000000000091.jpg'),
+  ('00000000-0000-0000-0000-000000000092', null, 'Declara', 'Médico', date '1988-08-08', '00000000-0000-0000-0000-000000000092/fa000000-0000-0000-0000-000000000092.jpg');
 insert into profile_types values
   ('00000000-0000-0000-0000-000000000086', 'fan'), ('00000000-0000-0000-0000-000000000087', 'fan'), ('00000000-0000-0000-0000-000000000088', 'fan'), ('00000000-0000-0000-0000-000000000089', 'fan'), ('00000000-0000-0000-0000-000000000090', 'fan'),
   ('00000000-0000-0000-0000-000000000091', 'jugador'), ('00000000-0000-0000-0000-000000000092', 'fan');
@@ -118,7 +119,7 @@ reset role;
 -- ── C03-1 · Sin sesión (anon) y configuración del bucket ────────────────────────
 set role anon;
 select set_config('request.jwt.claims', '', false);
-select tests.lanza_con($$select * from public.crear_perfil('Ana', 'Ruiz', '{fan}')$$, 'permission denied',
+select tests.lanza_con($$select * from public.crear_perfil('Ana', 'Ruiz', '1990-01-01', '{fan}')$$, 'permission denied',
                        'C03-1a (CP-175) anon no llama crear_perfil');
 select tests.ok(tests.filas($$select * from storage.objects where bucket_id = 'avatars'$$) <= 0,
                 'C03-1b (CP-175) anon no lee ninguna foto de avatars (0 filas o error)');
@@ -132,46 +133,46 @@ select tests.ok((select not public and allowed_mime_types = '{image/jpeg}' and f
 -- ── C03-2 · Sin aviso vigente no hay perfil (CA-7) ──────────────────────────────
 set role authenticated;
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000082', 'email');
-select tests.lanza_con($$select * from public.crear_perfil('Ana', 'Ruiz', '{fan}')$$, 'row-level security',
+select tests.lanza_con($$select * from public.crear_perfil('Ana', 'Ruiz', '1990-01-01', '{fan}')$$, 'row-level security',
                        'C03-2a (CP-175) Sin aceptar el aviso no se crea el perfil');
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000083', 'email');
-select tests.lanza_con($$select * from public.crear_perfil('Ana', 'Ruiz', '{fan}')$$, 'row-level security',
+select tests.lanza_con($$select * from public.crear_perfil('Ana', 'Ruiz', '1990-01-01', '{fan}')$$, 'row-level security',
                        'C03-2b (CP-175) Con el aviso revocado no se crea el perfil');
-select tests.lanza_con($$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000083', 'Ana', 'Ruiz')$$, 'row-level security',
+select tests.lanza_con($$insert into profiles (id, birth_date, first_name, last_name) values ('00000000-0000-0000-0000-000000000083', '1990-01-01', 'Ana', 'Ruiz')$$, 'row-level security',
                        'C03-2b (CP-175) Con el aviso revocado tampoco con un insert directo');
 
 -- ── C03-3 · Alta sin liga y solo propia (AT-18 b) ───────────────────────────────
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000084', 'email');
-select tests.lanza_con($$insert into profiles (id, community_id, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', 'c0000000-0000-0000-0000-000000000008', 'Atacante', 'C03')$$,
+select tests.lanza_con($$insert into profiles (id, birth_date, community_id, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', '1990-01-01', 'c0000000-0000-0000-0000-000000000008', 'Atacante', 'C03')$$,
                        'row-level security', 'C03-3a (CP-175, AT-18 b) Nadie se da de alta en una liga con un insert directo');
-select tests.lanza_con($$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000085', 'Suplantado', 'C03')$$,
+select tests.lanza_con($$insert into profiles (id, birth_date, first_name, last_name) values ('00000000-0000-0000-0000-000000000085', '1990-01-01', 'Suplantado', 'C03')$$,
                        'row-level security', 'C03-3b (CP-175) Nadie crea el perfil de otra cuenta');
 
 -- ── C03-4 · Invariantes del perfil (CA-2, CA-5, CA-8) ───────────────────────────
-select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '{jugador}')$$], 'foto_obligatoria',
+select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '1990-01-01', '{jugador}')$$], 'foto_obligatoria',
                           'C03-4a (CP-175) La RPC no crea un perfil Jugador sin foto');
-select tests.al_confirmar(array[$$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', 'Atacante', 'C03')$$,
+select tests.al_confirmar(array[$$insert into profiles (id, birth_date, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', '1990-01-01', 'Atacante', 'C03')$$,
                                 $$insert into profile_types values ('00000000-0000-0000-0000-000000000084', 'jugador')$$], 'foto_obligatoria',
                           'C03-4a (CP-175) Un insert directo tampoco crea un perfil Jugador sin foto');
-select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '{jugador}', '00000000-0000-0000-0000-000000000084/fc000000-0000-0000-0000-000000000084.jpg')$$],
+select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '1990-01-01', '{jugador}', '00000000-0000-0000-0000-000000000084/fc000000-0000-0000-0000-000000000084.jpg')$$],
                           'foto_invalida', 'C03-4b (CP-175) La RPC no acepta una foto que no existe en el bucket');
-select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '{jugador}', '00000000-0000-0000-0000-000000000085/fa000000-0000-0000-0000-000000000085.jpg')$$],
+select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '1990-01-01', '{jugador}', '00000000-0000-0000-0000-000000000085/fa000000-0000-0000-0000-000000000085.jpg')$$],
                           'foto_invalida', 'C03-4c (CP-175) La RPC no acepta la foto (existente) de la carpeta de otro usuario');
-select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '{}')$$], 'sin_tipos',
+select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '1990-01-01', '{}')$$], 'sin_tipos',
                           'C03-4d (CP-175) La RPC no crea un perfil sin tipos');
-select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '{fan,NULL}')$$], 'sin_tipos',
+select tests.al_confirmar(array[$$select * from public.crear_perfil('Atacante', 'C03', '1990-01-01', '{fan,NULL}')$$], 'sin_tipos',
                           'C03-4d (CP-175) La RPC no acepta un tipo nulo');
-select tests.al_confirmar(array[$$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', 'Atacante', 'C03')$$], 'sin_tipos',
+select tests.al_confirmar(array[$$insert into profiles (id, birth_date, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', '1990-01-01', 'Atacante', 'C03')$$], 'sin_tipos',
                           'C03-4d (CP-175) Un insert directo sin tipos no se confirma');
-select tests.lanza_con($$select * from public.crear_perfil(repeat('a', 51), 'C03', '{fan}')$$, 'profiles_first_name_valido',
+select tests.lanza_con($$select * from public.crear_perfil(repeat('a', 51), 'C03', '1990-01-01', '{fan}')$$, 'profiles_first_name_valido',
                        'C03-4g (CP-175) Nombre de 51 caracteres se niega');
-select tests.lanza_con($$select * from public.crear_perfil('Atacante', repeat('🏉', 51), '{fan}')$$, 'profiles_last_name_valido',
+select tests.lanza_con($$select * from public.crear_perfil('Atacante', repeat('🏉', 51), '1990-01-01', '{fan}')$$, 'profiles_last_name_valido',
                        'C03-4g (CP-175) Apellidos de 51 puntos de código se niegan');
-select tests.lanza_con($$select * from public.crear_perfil('   ', 'C03', '{fan}')$$, 'profiles_first_name_valido',
+select tests.lanza_con($$select * from public.crear_perfil('   ', 'C03', '1990-01-01', '{fan}')$$, 'profiles_first_name_valido',
                        'C03-4g (CP-175) Nombre vacío (solo espacios) se niega');
-select tests.lanza_con($$insert into profiles (id, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', ' Atacante', 'C03')$$, 'profiles_first_name_valido',
+select tests.lanza_con($$insert into profiles (id, birth_date, first_name, last_name) values ('00000000-0000-0000-0000-000000000084', '1990-01-01', ' Atacante', 'C03')$$, 'profiles_first_name_valido',
                        'C03-4g (CP-175) Un insert directo con espacios al borde se niega (P-7)');
-select tests.lanza_con($$insert into profiles (id, first_name, last_name, photo_path) values ('00000000-0000-0000-0000-000000000084', 'Atacante', 'C03', 'https://ejemplo.mx/foto.jpg')$$,
+select tests.lanza_con($$insert into profiles (id, birth_date, first_name, last_name, photo_path) values ('00000000-0000-0000-0000-000000000084', '1990-01-01', 'Atacante', 'C03', 'https://ejemplo.mx/foto.jpg')$$,
                        'profiles_photo_path_valido', 'C03-4h (CP-175) photo_path no acepta una URL, solo «<uid>/<uuid>.jpg»');
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000084') = 0,
                 'C03-4 (CP-175) Ningún intento dejó un perfil a medias (CA-8)');
@@ -203,7 +204,7 @@ select tests.ok(tests.filas($$insert into storage.objects (bucket_id, name) valu
                 'C03-P2 (preparación) 81 sube dos fotos (la segunda queda huérfana)');
 select tests.ok((select creado and id = '00000000-0000-0000-0000-000000000081' and first_name = 'Daniela' and last_name = 'Pérez López'
                         and photo_path = '00000000-0000-0000-0000-000000000081/fa000000-0000-0000-0000-000000000081.jpg' and tipos = '{jugador,padre}'
-                 from public.crear_perfil('  Daniela ', 'Pérez López ', '{jugador,padre}', '00000000-0000-0000-0000-000000000081/fa000000-0000-0000-0000-000000000081.jpg')),
+                 from public.crear_perfil('  Daniela ', 'Pérez López ', '1990-01-01', '{jugador,padre}', '00000000-0000-0000-0000-000000000081/fa000000-0000-0000-0000-000000000081.jpg')),
                 'C03-P2/P5 (CP-014) La RPC crea el perfil Jugador + Padre con foto, recorta el nombre y devuelve los tipos');
 select tests.ok(tests.confirma(array[]::text[]) and (select count(*) from profile_types where profile_id = '00000000-0000-0000-0000-000000000081') = 2,
                 'C03-P2 (CP-014) El perfil cumple las invariantes al confirmar y tiene sus dos tipos');
@@ -226,10 +227,10 @@ select tests.al_confirmar(array[$$update profiles set photo_path = '00000000-000
 -- ── C03-6 · Dos dispositivos (CP-174c) ──────────────────────────────────────────
 select tests.como_con_proveedor('00000000-0000-0000-0000-000000000080', 'google');
 select tests.ok((select creado and first_name = 'Luis' and photo_path is null and tipos = '{fan}'
-                 from public.crear_perfil('Luis', 'Gómez', '{fan}')),
+                 from public.crear_perfil('Luis', 'Gómez', '1990-01-01', '{fan}')),
                 'C03-P1 (CP-175) El dueño crea su perfil Fan sin foto');
 select tests.ok((select not creado and first_name = 'Luis' and last_name = 'Gómez' and tipos = '{fan}'
-                 from public.crear_perfil('Otro', 'Nombre', '{jugador}')),
+                 from public.crear_perfil('Otro', 'Nombre', '1990-01-01', '{jugador}')),
                 'C03-6a (CP-174c) La segunda llamada devuelve creado = false con los datos de la primera');
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000080') = 1
                 and (select count(*) from profile_types where profile_id = '00000000-0000-0000-0000-000000000080') = 1
@@ -497,8 +498,8 @@ select tests.ok((select p.prosrc !~* 'profile_types' and p.prosrc ~* 'team_membe
                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                  where n.nspname = 'privado' and p.proname = 'es_medico'),
                 'C03-S5 (D-1) es_medico ya no lee profile_types: sale de la membresía');
-select tests.ok(not has_function_privilege('anon', 'public.crear_perfil(text, text, public.tipo_perfil[], text)', 'EXECUTE')
-                and has_function_privilege('authenticated', 'public.crear_perfil(text, text, public.tipo_perfil[], text)', 'EXECUTE')
+select tests.ok(not has_function_privilege('anon', 'public.crear_perfil(text, text, date, public.tipo_perfil[], text)', 'EXECUTE')
+                and has_function_privilege('authenticated', 'public.crear_perfil(text, text, date, public.tipo_perfil[], text)', 'EXECUTE')
                 and not has_function_privilege('anon', 'privado.validar_perfil()', 'EXECUTE')
                 and not has_function_privilege('anon', 'privado.uuid_o_nulo(text)', 'EXECUTE')
                 and not has_function_privilege('anon', 'privado.es_medico()', 'EXECUTE'),

@@ -13,4 +13,9 @@ interface RepositorioDePerfil {
     /** Crea el perfil en una transacción (todo o nada). Si ya existía, lo devuelve con `creado = false`. */
     suspend fun crearPerfil(datos: DatosDePerfilNormalizados, rutaDeFoto: String?): PerfilGuardado
     suspend fun borrarFoto(ruta: String)
+    /**
+     * C-05 · Guarda la fecha de un perfil que no la tiene (RPC `registrar_fecha_de_nacimiento`). Repetir con la misma
+     * fecha no cambia nada; con otra lanza `ErrorDePerfil.FechaYaRegistrada` (D-10).
+     */
+    suspend fun registrarFechaDeNacimiento(fecha: FechaCivil)
 }

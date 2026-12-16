@@ -40,7 +40,8 @@ insert into profiles (id, community_id, first_name, last_name, birth_date, photo
 select ('00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid,
        case when i = 10 then 'c0000000-0000-0000-0000-000000000002'::uuid else 'c0000000-0000-0000-0000-000000000001'::uuid end,
        'Usuario', 'Número ' || i,
-       case when i = 7 then current_date - interval '13 years' else date '1995-05-10' end,
+       -- C-05 · El menor 07 tiene 15 años (fecha civil de la CDMX); los demás son adultos.
+       case when i = 7 then (privado.hoy_en_mexico() - interval '15 years')::date else date '1995-05-10' end,
        case when i in (4, 5, 9) then '00000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0') || '/fa000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0') || '.jpg' end
 from generate_series(1, 11) i;
 insert into profile_types values ('00000000-0000-0000-0000-000000000005', 'medico'),
@@ -59,7 +60,11 @@ insert into team_memberships (team_id, profile_id, role, status) values
   ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'medico', 'aprobada'),
   ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006', 'jugador', 'aprobada'),
   ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'jugador', 'aprobada');
-insert into guardianships values ('00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000007', 'aprobada', now());
+insert into guardianships (guardian_id, minor_id, status, linked_at) values ('00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000007', 'aprobada', now());
+-- C-05 · El tutor 08 aceptó el aviso en nombre del menor 07 (D-11). El trigger sella con auth.uid(): se fija la sesión de 08.
+select tests.como('00000000-0000-0000-0000-000000000008');
+insert into guardian_consents (minor_id, notice_version) values ('00000000-0000-0000-0000-000000000007', 'v0-borrador');
+select set_config('request.jwt.claims', '', false);
 insert into medical_records (player_id, medic_id, fitness_status, injury) values
   ('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'no_apto', 'Esguince de tobillo'),
   ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005', 'apto', null);
@@ -91,6 +96,11 @@ select tests.como('00000000-0000-0000-0000-000000000004');
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000007') = 1, 'CP-140d El entrenador del equipo ve al menor');
 select tests.como('00000000-0000-0000-0000-000000000010');
 select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000006') = 0, 'CP-140e Un usuario de otra comunidad no ve perfiles ajenos');
+-- C-05 · D-7, P-10: los admins de la liga solo ven adultos.
+select tests.como('00000000-0000-0000-0000-000000000002');
+select tests.ok((select count(*) from profiles where id = '00000000-0000-0000-0000-000000000007') = 0
+                and (select count(*) from profiles where id = '00000000-0000-0000-0000-000000000006') = 1,
+                'CP-140f Un admin de la liga no ve al menor (D-7) y sí a un adulto de su liga');
 
 -- CP-141 · Lectura de datos médicos (RNF-04)
 select tests.como('00000000-0000-0000-0000-000000000006');
@@ -142,18 +152,21 @@ select tests.como('00000000-0000-0000-0000-000000000009');
 select tests.lanza($$insert into tournaments (community_id, name, modality) values ('c0000000-0000-0000-0000-000000000001','Fan','15')$$,
                    'CP-144c Un fan no crea torneos');
 
--- CP-145 · Tutela de menores (C-05)
+-- CP-145 · Tutela de menores (C-05, P-1): la tutela solo se crea con el código; nadie la inserta ni la aprueba directo,
+-- tampoco un Director. (Antes: «el Director valida la tutela».)
 select tests.como('00000000-0000-0000-0000-000000000009');
-select tests.lanza($$insert into guardianships values ('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000006','aprobada', now())$$,
+select tests.lanza($$insert into guardianships (guardian_id, minor_id, status) values ('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000007','aprobada')$$,
                    'CP-145a Nadie se registra como tutor ya aprobado');
-insert into guardianships (guardian_id, minor_id) values ('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000007');
-update guardianships set status = 'aprobada' where guardian_id = '00000000-0000-0000-0000-000000000009';
+select tests.lanza($$insert into guardianships (guardian_id, minor_id) values ('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-000000000007')$$,
+                   'CP-145b Nadie solicita una tutela pendiente con un insert directo (solo con el código)');
 select tests.como('00000000-0000-0000-0000-000000000002');
-select tests.ok((select status from guardianships where guardian_id = '00000000-0000-0000-0000-000000000009') = 'pendiente',
-                'CP-145b El solicitante no puede aprobar su propia tutela');
-update guardianships set status = 'aprobada', consent_at = now() where guardian_id = '00000000-0000-0000-0000-000000000009';
-select tests.ok((select status from guardianships where guardian_id = '00000000-0000-0000-0000-000000000009') = 'aprobada',
-                'CP-145c El Director valida la tutela');
+select tests.lanza($$update guardianships set status = 'aprobada' where minor_id = '00000000-0000-0000-0000-000000000007'$$,
+                   'CP-145c Un Director no aprueba ni cambia tutelas');
+select tests.ok((select count(*) from guardianships where minor_id = '00000000-0000-0000-0000-000000000007') = 0,
+                'CP-145c Un Director tampoco ve las tutelas de un menor de su liga (D-7)');
+reset role;
+select tests.ok((select count(*) from guardianships) = 1, 'CP-145 Sigue habiendo una sola tutela (la de la semilla)');
+set role authenticated;
 
 -- CP-146 · Sincronización idempotente (SP-02)
 select tests.como('00000000-0000-0000-0000-000000000011');
@@ -192,8 +205,9 @@ select tests.lanza($$select * from profiles$$, 'CP-149 Sin sesión no se lee nin
 reset role;
 
 -- CP-150 · Todas las tablas tienen RLS activa
-select tests.ok((select bool_and(rowsecurity) from pg_tables where schemaname = 'public'), 'CP-150 Las 23 tablas tienen RLS activa');
-select tests.ok((select count(*) from pg_tables where schemaname = 'public') = 23, 'CP-150b El esquema tiene las 23 tablas (22 del MER + privacy_consents, C-01)');
+select tests.ok((select bool_and(rowsecurity) from pg_tables where schemaname = 'public'), 'CP-150 Las 26 tablas tienen RLS activa');
+select tests.ok((select count(*) from pg_tables where schemaname = 'public') = 26,
+                'CP-150b El esquema tiene las 26 tablas (22 del MER + privacy_consents, C-01 + guardian_link_codes, guardian_link_attempts y guardian_consents, C-05)');
 
 -- CP-151 · Las funciones de permisos no están expuestas en la API (linter de Supabase, AT-01)
 select tests.ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -222,3 +236,9 @@ reset role;
 
 -- C-03 · Perfil con tipos, fotos en Storage y D-1 (CP-174c, CP-175, CP-176). Mismo motivo que arriba.
 \ir 80_perfil.test.sql
+
+-- C-05 · Tutela de menores: edad, fecha de nacimiento, vínculo con código y consentimiento (CP-018, CP-220d a CP-232). Mismo motivo que arriba.
+\ir 96_tutela_de_menores.test.sql
+
+-- C-05 · Pruebas del agente de seguridad (ronda 1): tutor ajeno, ex tutor, Director, foto, fecha, código y anon. Mismo motivo que arriba.
+\ir 97_seguridad_tutela.test.sql
